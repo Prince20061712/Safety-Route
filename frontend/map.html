@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeRoute AI — Route-Level Safety & Segment Risk Navigator</title>
+    <meta name="description" content="Enter a destination to generate real driving routes, decompose paths into road segments, and visualize ML-predicted accident risks directly on the map.">
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar">
+        <a href="index.html" class="nav-brand">
+            <i data-lucide="shield-check" class="icon-brand"></i>
+            <span>SafeRoute AI</span>
+            <span class="brand-badge">Route Navigator</span>
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="map.html" class="active">Route Risk Navigator</a></li>
+            <li><a href="prediction.html">Custom Segment Lab</a></li>
+            <li><a href="about.html">Architecture & Team</a></li>
+            <li><a href="map.html" class="nav-btn">Start Safe Route</a></li>
+        </ul>
+    </nav>
+
+    <main class="container" style="max-width: 1500px; padding: 1.25rem;">
+        <!-- Header -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h1 style="font-size: 1.85rem; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 0.6rem;">
+                    <i data-lucide="route" class="icon-lg" style="color: var(--primary);"></i>
+                    <span>Route-Level Safety & Segment Risk Intelligence</span>
+                </h1>
+                <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.2rem;">
+                    Enter any destination to compute real driving paths, decompose corridors into road segments, and visualize ML-predicted accident risks directly on the map.
+                </p>
+            </div>
+            <div class="status-pill">
+                <div class="status-dot online"></div>
+                <span>ML Route Scoring Engine Online</span>
+            </div>
+        </div>
+
+        <!-- Main Map & Route Navigator Layout -->
+        <div class="map-layout" style="grid-template-columns: 1fr 420px;">
+            <!-- Left: Interactive Segment Map -->
+            <div class="map-viewport-wrapper">
+                <!-- Top Map Control Bar -->
+                <div class="map-controls-bar">
+                    <button type="button" class="map-btn active" id="btnToggleTraffic">
+                        <i data-lucide="activity" class="icon-sm"></i>
+                        <span>Live Traffic Layer</span>
+                    </button>
+                    <button type="button" class="map-btn" id="btnToggleHotspots">
+                        <i data-lucide="alert-triangle" class="icon-sm"></i>
+                        <span>Accident Hotspots</span>
+                    </button>
+                    <button type="button" class="map-btn" id="btnMyGpsLocation">
+                        <i data-lucide="navigation" class="icon-sm"></i>
+                        <span>My Location</span>
+                    </button>
+                    <button type="button" class="map-btn" id="btnApiKey">
+                        <i data-lucide="key" class="icon-sm"></i>
+                        <span>Google Key</span>
+                    </button>
+                </div>
+
+                <!-- Google / Leaflet Map Canvas -->
+                <div id="trafficMap"></div>
+
+                <!-- Floating Live GPS Status HUD -->
+                <div class="gps-floating-badge" id="gpsFloatingBadge" style="display: none;">
+                    <div class="gps-pulse-dot"></div>
+                    <span id="gpsFloatingText">Device GPS Active</span>
+                </div>
+
+                <!-- Bottom Left Segment Risk Color Legend -->
+                <div class="traffic-legend">
+                    <span style="font-weight: 700; color: var(--text-main);">Segment Risk:</span>
+                    <div class="legend-item"><div class="legend-color fast"></div><span>Low Risk</span></div>
+                    <div class="legend-item"><div class="legend-color moderate"></div><span>Medium Risk</span></div>
+                    <div class="legend-item"><div class="legend-color slow"></div><span>High Hazard Zone</span></div>
+                </div>
+            </div>
+
+            <!-- Right: Route Planner & Turn-by-Turn Safety HUD -->
+            <div class="map-sidebar">
+                <!-- Route Input Card -->
+                <div class="route-planner-card">
+                    <h2 style="font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 0.45rem;">
+                        <i data-lucide="compass" class="icon-sm" style="color: var(--primary);"></i>
+                        <span>Route Safety Planner</span>
+                    </h2>
+
+                    <!-- Origin Input with GPS button -->
+                    <div class="route-input-group" style="position: relative;">
+                        <span class="route-input-icon">
+                            <i data-lucide="disc" class="icon-sm" style="color: var(--risk-low);"></i>
+                        </span>
+                        <input type="text" id="originInput" class="route-input" style="padding-right: 2.2rem;" value="Current Location (Downtown)" placeholder="Origin address or click map...">
+                        <button type="button" id="btnOriginGps" class="route-input-btn" title="Detect & Center on Device GPS Location">
+                            <i data-lucide="crosshair" class="icon-xs"></i>
+                        </button>
+                    </div>
+
+                    <!-- Destination Input -->
+                    <div class="route-input-group">
+                        <span class="route-input-icon">
+                            <i data-lucide="flag" class="icon-sm" style="color: var(--risk-high);"></i>
+                        </span>
+                        <input type="text" id="destInput" class="route-input" value="Upper West Side Parkway" placeholder="Enter destination...">
+                    </div>
+
+                    <!-- Quick Destination Presets -->
+                    <div>
+                        <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Popular Destinations:</span>
+                        <div class="route-quick-pills" style="margin-top: 0.35rem;">
+                            <button type="button" class="route-quick-pill" data-dest="Central Park West">Central Park</button>
+                            <button type="button" class="route-quick-pill" data-dest="JFK Airport Expressway">JFK Airport</button>
+                            <button type="button" class="route-quick-pill" data-dest="Brooklyn Tech Hub">Brooklyn Hub</button>
+                            <button type="button" class="route-quick-pill" data-dest="Jersey City Coastal Way">Jersey City</button>
+                        </div>
+                    </div>
+
+                    <!-- Weather / Time Modifier -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <div>
+                            <label style="font-size: 0.75rem; color: var(--text-main); font-weight: 600;">Weather:</label>
+                            <select id="weatherModifier" class="form-select" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
+                                <option value="Clear">Clear</option>
+                                <option value="Rainy">Rainy</option>
+                                <option value="Foggy">Foggy</option>
+                                <option value="Stormy">Stormy</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size: 0.75rem; color: var(--text-main); font-weight: 600;">Time of Day:</label>
+                            <select id="timeModifier" class="form-select" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
+                                <option value="Afternoon">Daylight / Afternoon</option>
+                                <option value="Evening Rush">Evening Rush</option>
+                                <option value="Late Night">Late Night</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Action Button -->
+                    <button type="button" class="btn btn-primary" id="btnAnalyzeRoute" style="width: 100%; padding: 0.75rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                        <i data-lucide="sparkles" class="icon-sm"></i>
+                        <span>Compute & Score Route Risks</span>
+                    </button>
+                </div>
+
+                <!-- Trip Safety Overview Card -->
+                <div class="glass-card" id="routeSummaryCard" style="padding: 1.25rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h3 style="font-size: 1rem; font-weight: 700;">Trip Safety Score</h3>
+                        <span id="routeTierBadge" class="status-pill" style="font-weight: 700; color: var(--risk-low); border-color: var(--risk-low-border); background: var(--risk-low-bg);">
+                            LOW RISK
+                        </span>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 1.25rem; margin-bottom: 1rem;">
+                        <div class="score-dial" id="safetyScoreDial">88</div>
+                        <div style="font-size: 0.85rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 0.2rem;">
+                            <div><strong style="color: var(--text-main);">Distance:</strong> <span id="totalDistVal">8.5 km</span></div>
+                            <div><strong style="color: var(--text-main);">Est. Time:</strong> <span id="totalTimeVal">16.2 mins</span></div>
+                            <div><strong style="color: var(--text-main);">Corridors:</strong> <span id="totalSegmentsVal">12 road sections</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Route Tabs (Fastest vs Safest) -->
+                    <div class="route-tabs">
+                        <button type="button" class="route-tab-btn active" id="tabPrimaryRoute">
+                            <i data-lucide="zap" class="icon-xs" style="margin-right: 2px;"></i> Primary Path (<span id="primaryScoreText">88</span>)
+                        </button>
+                        <button type="button" class="route-tab-btn" id="tabAltRoute">
+                            <i data-lucide="shield-check" class="icon-xs" style="margin-right: 2px;"></i> Safer Bypass (<span id="altScoreText">94</span>)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Turn-by-Turn Segment Risk Breakdown -->
+                <div class="glass-card" style="padding: 1.25rem; flex: 1; max-height: 420px; overflow-y: auto;">
+                    <h3 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+                        <span>Turn-by-Turn Segment Risks</span>
+                        <span style="font-size: 0.75rem; color: var(--text-muted);" id="segmentCountBadge">12 segments</span>
+                    </h3>
+
+                    <div id="segmentListContainer">
+                        <!-- Populated dynamically by map.js -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Google Maps API Key Modal -->
+    <div class="modal-overlay" id="apiKeyModal">
+        <div class="modal-card">
+            <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem;">
+                <i data-lucide="key" class="icon-md" style="color: var(--primary);"></i>
+                <span>Google Maps API Settings</span>
+            </h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">
+                Your Google Cloud Maps API key is configured with native Google TrafficLayer and Places Autocomplete enabled.
+            </p>
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label class="form-label" for="gmapsKeyInput">Google Maps API Key</label>
+                <input type="password" id="gmapsKeyInput" class="form-input" placeholder="AIzaSy...">
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                <button type="button" class="btn btn-secondary" id="btnCloseModal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnSaveApiKey">Save Key</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>SafeRoute AI — Enterprise Route Decomposition & Safety Risk Intelligence</p>
+    </footer>
+
+    <!-- Leaflet JS Fallback -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="js/map.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

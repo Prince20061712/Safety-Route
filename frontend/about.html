@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeRoute AI — Architecture & Team</title>
+    <meta name="description" content="Technical architecture, ML methodology, and 4-member development structure of SafeRoute AI.">
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar">
+        <a href="index.html" class="nav-brand">
+            <i data-lucide="shield-check" class="icon-brand"></i>
+            <span>SafeRoute AI</span>
+            <span class="brand-badge">Architecture & Team</span>
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="map.html">Route Risk Navigator</a></li>
+            <li><a href="prediction.html">Custom Segment Lab</a></li>
+            <li><a href="about.html" class="active">Architecture & Team</a></li>
+            <li><a href="map.html" class="nav-btn">Start Safe Route</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <!-- Header -->
+        <div style="text-align: center; margin-bottom: 3rem;">
+            <div class="hero-pill" style="margin-bottom: 1rem;">
+                <i data-lucide="layers" class="icon-xs"></i>
+                <span>Decoupled Machine Learning & Routing Pipeline</span>
+            </div>
+            <h1 style="font-size: 2.75rem; font-weight: 800; margin-bottom: 0.75rem;">
+                System Architecture & Team Structure
+            </h1>
+            <p style="color: var(--text-muted); max-width: 700px; margin: 0 auto; font-size: 1.05rem;">
+                SafeRoute AI is built on an enterprise 4-tier decoupled pipeline ensuring rigorous data integrity, 
+                benchmarked ML inference, and responsive turn-by-turn map visualization.
+            </p>
+        </div>
+
+        <!-- 4-Member Team Structure -->
+        <h2 style="font-size: 1.5rem; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem; color: var(--text-main); font-weight: 800;">
+            <i data-lucide="users" class="icon-md" style="color: var(--primary);"></i>
+            <span>4-Member Team Roles & Deliverables</span>
+        </h2>
+        
+        <div class="card-grid" style="margin: 1.5rem 0 3rem;">
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="database" class="icon-lg"></i>
+                </div>
+                <h3 class="card-title">Person 1: Data & Feature Pipeline</h3>
+                <p class="card-text">
+                    <strong>Output:</strong> <code>data/processed/cleaned_dataset.csv</code><br>
+                    Handles raw data ingestion, missing value imputation, duplicate removal, reproducible target derivation, and EDA distributions.
+                </p>
+            </div>
+
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="cpu" class="icon-lg"></i>
+                </div>
+                <h3 class="card-title">Person 2: ML Engineer</h3>
+                <p class="card-text">
+                    <strong>Output:</strong> <code>models/model_pipeline.pkl</code><br>
+                    Trains and compares 5 ML algorithms (Logistic Regression, Decision Tree, Random Forest, KNN, SVM), generates confusion matrices, and exports the serialized pipeline.
+                </p>
+            </div>
+
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="server" class="icon-lg"></i>
+                </div>
+                <h3 class="card-title">Person 3: Backend API & Route Engine</h3>
+                <p class="card-text">
+                    <strong>Output:</strong> <code>backend/app.py</code> & <code>route_engine.py</code><br>
+                    Loads the serialized ML pipeline, computes driving geometries, decomposes routes into road segments, and serves <code>POST /routes/analyze</code> and <code>POST /predict</code>.
+                </p>
+            </div>
+
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="layout" class="icon-lg"></i>
+                </div>
+                <h3 class="card-title">Person 4: Frontend UI & Map Engine</h3>
+                <p class="card-text">
+                    <strong>Output:</strong> <code>frontend/</code> Web Application<br>
+                    Builds the Corporate Trust design system, Google Maps API integration with live TrafficLayer, multi-colored segment polylines, and Custom Segment Lab.
+                </p>
+            </div>
+        </div>
+
+        <!-- ML Pipeline & Algorithms Section -->
+        <section class="glass-card" style="margin-bottom: 3rem; padding: 2.25rem;">
+            <h2 style="font-size: 1.5rem; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem; color: var(--text-main); font-weight: 800;">
+                <i data-lucide="bar-chart-2" class="icon-md" style="color: var(--primary);"></i>
+                <span>Evaluated Machine Learning Algorithms</span>
+            </h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem;">
+                <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                    <h4 style="color: var(--primary); margin-bottom: 0.4rem; font-weight: 700;">1. Logistic Regression</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">L2-regularized linear baseline classifier.</p>
+                </div>
+                <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                    <h4 style="color: var(--primary); margin-bottom: 0.4rem; font-weight: 700;">2. Decision Tree</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Interpretable hierarchical split rules.</p>
+                </div>
+                <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                    <h4 style="color: var(--primary); margin-bottom: 0.4rem; font-weight: 700;">3. Random Forest</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Bagged ensemble mitigating variance and overfitting.</p>
+                </div>
+                <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                    <h4 style="color: var(--primary); margin-bottom: 0.4rem; font-weight: 700;">4. KNN</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Distance-weighted instance learning.</p>
+                </div>
+                <div style="background: var(--bg-subtle); padding: 1.25rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                    <h4 style="color: var(--primary); margin-bottom: 0.4rem; font-weight: 700;">5. SVM (RBF)</h4>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Non-linear kernel with probability calibration.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>SafeRoute AI — Architectural Documentation & Specifications</p>
+    </footer>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeRoute AI — Enterprise Road Safety & Route Hazard Intelligence</title>
+    <meta name="description" content="AI-powered road accident risk assessment engine analyzing real-time road conditions, traffic density, and weather patterns.">
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar">
+        <a href="index.html" class="nav-brand">
+            <i data-lucide="shield-check" class="icon-brand"></i>
+            <span>SafeRoute AI</span>
+            <span class="brand-badge">ML Core</span>
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html" class="active">Home</a></li>
+            <li><a href="map.html">Route Risk Navigator</a></li>
+            <li><a href="prediction.html">Custom Segment Lab</a></li>
+            <li><a href="about.html">Architecture & Team</a></li>
+            <li><a href="map.html" class="nav-btn">Start Safe Route</a></li>
+        </ul>
+    </nav>
+
+    <!-- Hero Section -->
+    <main class="container">
+        <section class="hero-section" style="max-width: 900px;">
+            <div class="hero-pill">
+                <i data-lucide="sparkles" class="icon-xs"></i>
+                <span>Enterprise Machine Learning Route Safety Intelligence</span>
+            </div>
+            <h1 class="hero-title">
+                Enter a Destination. <br><span>Predict Route Hazards</span> in Real-Time.
+            </h1>
+            <p class="hero-desc">
+                SafeRoute AI computes real drivable paths, breaks every highway and street into discrete road segments, and applies Scikit-Learn ML models to visualize safety risks directly on the map.
+            </p>
+
+            <!-- Route Quick Search Box in Hero -->
+            <div class="glass-card" style="padding: 1.25rem; max-width: 650px; margin: 0 auto 2.25rem; text-align: left;">
+                <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 220px; position: relative;">
+                        <input type="text" id="heroDestSearch" class="form-input" placeholder="Enter destination (e.g. JFK Airport, Downtown, Tech Park)..." value="JFK Airport Expressway">
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btnHeroNavigate" onclick="navigateToMapWithDest()" style="display: inline-flex; align-items: center; gap: 0.5rem;">
+                        <span>Find Safest Route</span>
+                        <i data-lucide="arrow-right" class="icon-sm"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="hero-actions">
+                <a href="map.html" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="map" class="icon-sm"></i>
+                    <span>Open Route Navigator</span>
+                </a>
+                <a href="prediction.html" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="sliders" class="icon-sm"></i>
+                    <span>Custom Segment Lab</span>
+                </a>
+            </div>
+        </section>
+
+        <!-- Feature Grid -->
+        <section class="card-grid">
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="route" class="icon-lg"></i>
+                </div>
+                <h2 class="card-title">Real Route Generation</h2>
+                <p class="card-text">
+                    Calculates turn-by-turn driving paths using live routing geometry from your current GPS location to any destination.
+                </p>
+            </div>
+
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="layers" class="icon-lg"></i>
+                </div>
+                <h2 class="card-title">Segment Decomposition</h2>
+                <p class="card-text">
+                    Breaks journeys into individual road sections, sampling road type, speed limit, lanes, and congestion along each stretch.
+                </p>
+            </div>
+
+            <div class="glass-card">
+                <div class="icon-box" style="margin-bottom: 1.25rem;">
+                    <i data-lucide="bar-chart-3" class="icon-lg"></i>
+                </div>
+                <h2 class="card-title">Segment-Level ML Scoring</h2>
+                <p class="card-text">
+                    Evaluates every segment with Scikit-Learn ML pipelines, painting Low, Medium, and High hazard polylines on the map.
+                </p>
+            </div>
+        </section>
+
+        <!-- 4-Step Paradigm Workflow -->
+        <section class="glass-card" style="margin-top: 2rem; padding: 2.75rem;">
+            <h2 style="font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 1.75rem; text-align: center; color: var(--text-main);">
+                How the SafeRoute AI Engine Works
+            </h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.75rem; text-align: center;">
+                <div>
+                    <div class="icon-circle-num">1</div>
+                    <h3 style="font-size: 1.08rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Enter Destination</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Provide where you want to travel; GPS auto-detects your starting position.</p>
+                </div>
+                <div>
+                    <div class="icon-circle-num">2</div>
+                    <h3 style="font-size: 1.08rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Generate Routes</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Routing engine calculates primary driving path and safer bypass options.</p>
+                </div>
+                <div>
+                    <div class="icon-circle-num">3</div>
+                    <h3 style="font-size: 1.08rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">ML Segment Risk</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Evaluates speed, weather, lanes, and historical accidents for each road.</p>
+                </div>
+                <div>
+                    <div class="icon-circle-num">4</div>
+                    <h3 style="font-size: 1.08rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem;">Direct Map Visuals</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); line-height: 1.5;">Displays colored polylines (Low, Medium, High) and safety advisories.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>SafeRoute AI — Enterprise Route Decomposition & Safety Risk Intelligence</p>
+    </footer>
+
+    <script>
+        function navigateToMapWithDest() {
+            const dest = document.getElementById("heroDestSearch").value.trim();
+            window.location.href = `map.html?dest=${encodeURIComponent(dest || 'Central Park')}`;
+        }
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>

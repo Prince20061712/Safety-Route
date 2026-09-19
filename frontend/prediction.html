@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeRoute AI — Road Risk Assessment</title>
+    <meta name="description" content="Enter roadway and weather parameters to evaluate real-time trip accident risk.">
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar">
+        <a href="index.html" class="nav-brand">
+            <i data-lucide="shield-check" class="icon-brand"></i>
+            <span>SafeRoute AI</span>
+            <span class="brand-badge">Predictor</span>
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="map.html">Route Risk Navigator</a></li>
+            <li><a href="prediction.html" class="active">Custom Segment Lab</a></li>
+            <li><a href="about.html">Architecture & Team</a></li>
+            <li>
+                <div class="status-pill" id="backendStatus">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">Checking Backend...</span>
+                </div>
+            </li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        <!-- Dashboard Header & Presets -->
+        <div style="margin-bottom: 2rem;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h1 style="font-size: 2.25rem; font-weight: 800; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.6rem;">
+                        <i data-lucide="sliders" class="icon-lg" style="color: var(--primary);"></i>
+                        <span>Route Hazard & Accident Risk Assessment</span>
+                    </h1>
+                    <p style="color: var(--text-muted); margin-bottom: 1rem;">
+                        Configure road characteristics below or select any road segment directly from the Route Navigator.
+                    </p>
+                </div>
+                <a href="map.html" class="btn btn-secondary" style="font-size: 0.9rem; padding: 0.6rem 1.2rem; display: inline-flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="map" class="icon-sm"></i>
+                    <span>Open Route Navigator</span>
+                </a>
+            </div>
+            
+            <!-- Quick Preset Scenarios -->
+            <div class="preset-container">
+                <span style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); align-self: center; display: inline-flex; align-items: center; gap: 0.35rem;">
+                    <i data-lucide="zap" class="icon-xs" style="color: var(--primary);"></i>
+                    <span>Quick Test Presets:</span>
+                </span>
+                <button type="button" class="preset-btn" data-preset="clear">
+                    <i data-lucide="sun" class="icon-xs" style="color: var(--risk-low); vertical-align: -2px; margin-right: 3px;"></i> Clear Highway (Low Risk)
+                </button>
+                <button type="button" class="preset-btn" data-preset="rainy">
+                    <i data-lucide="cloud-rain" class="icon-xs" style="color: var(--risk-med); vertical-align: -2px; margin-right: 3px;"></i> Rainy Rush Hour (Med Risk)
+                </button>
+                <button type="button" class="preset-btn" data-preset="stormy">
+                    <i data-lucide="cloud-lightning" class="icon-xs" style="color: var(--risk-high); vertical-align: -2px; margin-right: 3px;"></i> Stormy Rural Night (High Risk)
+                </button>
+            </div>
+        </div>
+
+        <div class="dashboard-layout">
+            <!-- Left: Input Form -->
+            <div class="glass-card">
+                <h2 style="font-size: 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                    <i data-lucide="file-text" class="icon-sm" style="color: var(--primary);"></i>
+                    <span>Road & Environmental Factors</span>
+                </h2>
+
+                <form id="riskForm">
+                    <div class="form-grid">
+                        <!-- Road Type -->
+                        <div class="form-group">
+                            <label class="form-label" for="road_type">Road Classification</label>
+                            <select id="road_type" class="form-select" required>
+                                <option value="Highway">Highway</option>
+                                <option value="Urban Arterial">Urban Arterial</option>
+                                <option value="Rural Road">Rural Road</option>
+                                <option value="Residential">Residential</option>
+                                <option value="Expressway">Expressway</option>
+                            </select>
+                        </div>
+
+                        <!-- Number of Lanes -->
+                        <div class="form-group">
+                            <label class="form-label" for="lanes">Number of Lanes</label>
+                            <input type="number" id="lanes" class="form-input" min="1" max="8" value="2" required>
+                        </div>
+
+                        <!-- Speed Limit -->
+                        <div class="form-group">
+                            <label class="form-label" for="speed_limit">Speed Limit (km/h)</label>
+                            <input type="number" id="speed_limit" class="form-input" min="20" max="140" value="60" required>
+                        </div>
+
+                        <!-- Traffic Density -->
+                        <div class="form-group">
+                            <label class="form-label" for="traffic_density">Traffic Density</label>
+                            <select id="traffic_density" class="form-select" required>
+                                <option value="Low">Low</option>
+                                <option value="Moderate" selected>Moderate</option>
+                                <option value="High">High</option>
+                                <option value="Congested">Congested</option>
+                            </select>
+                        </div>
+
+                        <!-- Weather Condition -->
+                        <div class="form-group">
+                            <label class="form-label" for="weather">Weather Condition</label>
+                            <select id="weather" class="form-select" required>
+                                <option value="Clear" selected>Clear</option>
+                                <option value="Rainy">Rainy</option>
+                                <option value="Foggy">Foggy</option>
+                                <option value="Stormy">Stormy</option>
+                                <option value="Snowy">Snowy</option>
+                                <option value="Overcast">Overcast</option>
+                            </select>
+                        </div>
+
+                        <!-- Visibility -->
+                        <div class="form-group">
+                            <label class="form-label" for="visibility">Visibility (km)</label>
+                            <input type="number" id="visibility" class="form-input" step="0.1" min="0.0" max="10.0" value="8.0" required>
+                        </div>
+
+                        <!-- Rainfall -->
+                        <div class="form-group">
+                            <label class="form-label" for="rainfall">Rainfall Rate (mm/h)</label>
+                            <input type="number" id="rainfall" class="form-input" step="0.1" min="0.0" max="150.0" value="0.0" required>
+                        </div>
+
+                        <!-- Surface Condition -->
+                        <div class="form-group">
+                            <label class="form-label" for="road_condition">Surface Condition</label>
+                            <select id="road_condition" class="form-select" required>
+                                <option value="Dry" selected>Dry</option>
+                                <option value="Wet">Wet</option>
+                                <option value="Icy">Icy</option>
+                                <option value="Under Construction">Under Construction</option>
+                                <option value="Potholes/Rough">Potholes/Rough</option>
+                            </select>
+                        </div>
+
+                        <!-- Lighting Condition -->
+                        <div class="form-group">
+                            <label class="form-label" for="lighting_condition">Lighting Quality</label>
+                            <select id="lighting_condition" class="form-select" required>
+                                <option value="Daylight" selected>Daylight</option>
+                                <option value="Street Lights On">Street Lights On</option>
+                                <option value="Dimly Lit">Dimly Lit</option>
+                                <option value="Dark / No Streetlights">Dark / No Streetlights</option>
+                            </select>
+                        </div>
+
+                        <!-- Time of Day -->
+                        <div class="form-group">
+                            <label class="form-label" for="time_of_day">Time of Travel</label>
+                            <select id="time_of_day" class="form-select" required>
+                                <option value="Morning Rush">Morning Rush</option>
+                                <option value="Afternoon" selected>Afternoon</option>
+                                <option value="Evening Rush">Evening Rush</option>
+                                <option value="Night">Night</option>
+                                <option value="Late Night">Late Night</option>
+                            </select>
+                        </div>
+
+                        <!-- Day of Week -->
+                        <div class="form-group">
+                            <label class="form-label" for="day_of_week">Day of Week</label>
+                            <select id="day_of_week" class="form-select" required>
+                                <option value="Monday">Monday</option>
+                                <option value="Tuesday">Tuesday</option>
+                                <option value="Wednesday" selected>Wednesday</option>
+                                <option value="Thursday">Thursday</option>
+                                <option value="Friday">Friday</option>
+                                <option value="Saturday">Saturday</option>
+                                <option value="Sunday">Sunday</option>
+                            </select>
+                        </div>
+
+                        <!-- Previous Accidents -->
+                        <div class="form-group">
+                            <label class="form-label" for="previous_accidents">Historical Accidents</label>
+                            <input type="number" id="previous_accidents" class="form-input" min="0" max="50" value="1" required>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="form-group full-width" style="margin-top: 1rem;">
+                            <button type="submit" class="btn btn-primary" id="submitBtn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                                <i data-lucide="search" class="icon-sm"></i>
+                                <span>Analyze Route Risk</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Right: Prediction Result Card -->
+            <div class="glass-card result-card">
+                <h2 style="font-size: 1.2rem; color: var(--text-muted); font-weight: 600;">
+                    Prediction Result
+                </h2>
+
+                <!-- Placeholder state before first submit -->
+                <div id="resultPlaceholder" style="padding: 3rem 1rem;">
+                    <div class="icon-box" style="width: 56px; height: 56px; margin: 0 auto 1rem;">
+                        <i data-lucide="shield-check" class="icon-lg"></i>
+                    </div>
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Awaiting Analysis</h3>
+                    <p style="font-size: 0.85rem; color: var(--text-dim);">
+                        Fill out the parameters on the left or click a Quick Preset to generate risk classification.
+                    </p>
+                </div>
+
+                <!-- Animated Loading Spinner -->
+                <div class="loading-overlay" id="loadingOverlay">
+                    <div class="spinner"></div>
+                    <span style="font-size: 0.95rem; color: var(--text-muted); font-weight: 500;">
+                        Evaluating road & environmental telemetry...
+                    </span>
+                </div>
+
+                <!-- Live Result Display -->
+                <div id="resultDisplay" style="display: none;">
+                    <div id="riskBadge" class="risk-badge low">
+                        LOW RISK
+                    </div>
+
+                    <p id="riskDesc" style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 1.5rem;">
+                        Conditions are favorable. Safe travels!
+                    </p>
+
+                    <!-- Confidence Meter -->
+                    <div class="progress-container">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600;">
+                            <span>Model Confidence</span>
+                            <span id="confidenceText" style="color: var(--primary);">88%</span>
+                        </div>
+                        
+                        <!-- Probabilities Breakdown -->
+                        <div class="prob-bars">
+                            <div>
+                                <div class="prob-item"><span>Low Risk Probability</span><span id="lowProbVal">80%</span></div>
+                                <div class="progress-bar-bg"><div class="progress-bar-fill" id="lowProbBar" style="width: 80%; background: var(--risk-low);"></div></div>
+                            </div>
+                            <div>
+                                <div class="prob-item"><span>Medium Risk Probability</span><span id="medProbVal">15%</span></div>
+                                <div class="progress-bar-bg"><div class="progress-bar-fill" id="medProbBar" style="width: 15%; background: var(--risk-med);"></div></div>
+                            </div>
+                            <div>
+                                <div class="prob-item"><span>High Risk Probability</span><span id="highProbVal">5%</span></div>
+                                <div class="progress-bar-bg"><div class="progress-bar-fill" id="highProbBar" style="width: 5%; background: var(--risk-high);"></div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Safety Guidance -->
+                    <div style="background: var(--bg-subtle); border-radius: var(--radius-sm); padding: 1rem; text-align: left; margin-top: 1.5rem; border: 1px solid var(--border);">
+                        <h4 style="font-size: 0.85rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
+                            <i data-lucide="check-circle-2" class="icon-xs" style="color: var(--primary);"></i>
+                            <span>Recommended Precautions:</span>
+                        </h4>
+                        <ul id="safetyTips" style="padding-left: 1.2rem; font-size: 0.8rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 0.3rem;">
+                            <li>Maintain standard speed limits and lane discipline.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <p>SafeRoute AI — Real-Time ML Accident Risk Assessment</p>
+    </footer>
+
+    <script src="js/script.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
