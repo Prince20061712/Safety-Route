@@ -1,0 +1,22 @@
+{
+  "name": "saferoute-ai",
+  "version": "1.0.0",
+  "description": "SafeRoute AI — Accident Risk Prediction & Route Safety System",
+  "scripts": {
+    "dev": "python3 run_dev.py",
+    "start": "python3 run_dev.py",
+    "backend": "python3 backend/app.py",
+    "frontend": "python3 -m http.server 3000 --directory frontend",
+    "test": ".venv/bin/python -m pytest tests/"
+  },
+  "keywords": [
+    "saferoute",
+    "accident-risk-prediction",
+    "flask",
+    "machine-learning",
+    "osrm",
+    "google-maps"
+  ],
+  "author": "",
+  "license": "MIT"
+}
