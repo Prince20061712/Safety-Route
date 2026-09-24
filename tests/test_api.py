@@ -1,0 +1,66 @@
+"""Test suite for FastAPI endpoints using TestClient."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+import pytest
+
+from api.main import app
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+client = TestClient(app)
+
+
+def test_health_endpoint_returns_200() -> None:
+    """Verify GET /health returns HTTP 200 with status and metadata."""
+    response = client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert "status" in data
+    assert "model_version" in data
+    assert "lookup_rows" in data
+
+
+def test_routes_endpoint_invalid_lat_returns_422() -> None:
+    """Verify POST /routes with out-of-range latitude (e.g. 150.0) triggers Pydantic 422 error."""
+    invalid_payload = {
+        "origin": {"lat": 150.0, "lng": -122.4194},
+        "destination": {"lat": 37.8080, "lng": -122.4177},
+    }
+    response = client.post("/routes", json=invalid_payload)
+    assert response.status_code == 422
+
+
+def test_routes_endpoint_valid_request_with_mock() -> None:
+    """Verify POST /routes returns 200 when routing service succeeds."""
+    valid_payload = {
+        "origin": {"lat": 37.7749, "lng": -122.4194},
+        "destination": {"lat": 37.8080, "lng": -122.4177},
+    }
+
+    mock_evaluated_routes = [
+        {
+            "route_index": 0,
+            "summary": "Mock Highway Route",
+            "polyline": "mfe~F`abjV_@lC",
+            "eta_sec": 900,
+            "distance_m": 5000,
+            "risk_score": 0.35,
+            "risk_level": "low",
+            "is_recommended": True,
+            "recommendation_text": "Recommended",
+            "reason": "Safe corridor",
+            "per_point_risk": [0.35, 0.35],
+            "highest_risk_point": {"lat": 37.7749, "lng": -122.4194, "risk_score": 0.35, "h3_index": "8828308281fffff"},
+        }
+    ]
+
+    with patch("api.routes.routes_api.RouteService.evaluate_routes", return_value=mock_evaluated_routes):
+        response = client.post("/routes", json=valid_payload)
+        assert response.status_code == 200
+        data = response.json()
+        assert "routes" in data
+        assert len(data["routes"]) == 1
+        assert data["routes"][0]["summary"] == "Mock Highway Route"

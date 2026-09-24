@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Route Risk Advisor | AI Safety Navigation</title>
+  <meta name="description" content="ML-powered historical accident risk estimation and safety vs. ETA tradeoff navigation advisor.">
+
+  <!-- Modern Google Fonts: Inter & Outfit -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Core Stylesheet -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="app-header">
+    <div class="brand-wrapper">
+      <div class="brand-icon">🛡️</div>
+      <div>
+        <h1 class="brand-title" style="font-size: 18px; margin: 0;">Smart Route Risk Advisor</h1>
+      </div>
+      <span class="brand-tag">AIML v1.0</span>
+    </div>
+
+    <div class="header-status">
+      <div class="status-badge" id="backend-status">
+        <span class="status-dot"></span> Checking API...
+      </div>
+    </div>
+  </header>
+
+  <!-- API Key Warning Banner -->
+  <div class="config-banner" id="config-banner" style="display: none;">
+    <div>
+      ⚠️ <b>Google Maps API Key Notice:</b> Running in offline simulation mode. Add your API key to <code>.env</code> and reload for live Directions.
+    </div>
+    <button class="banner-close" onclick="document.getElementById('config-banner').style.display='none'">✕</button>
+  </div>
+
+  <!-- Main Dual-Pane Application Container -->
+  <main class="app-container">
+    
+    <!-- Left Map Pane (70%) -->
+    <section class="map-section" aria-label="Interactive Map Container">
+      <div id="map"></div>
+
+      <!-- Floating Map Legend -->
+      <div class="map-floating-legend">
+        <div class="legend-title">Historical Collision Risk</div>
+        <div class="legend-items">
+          <div class="legend-item">
+            <span class="legend-color-box legend-low"></span>
+            <span>Low (&lt; 0.35)</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-color-box legend-med"></span>
+            <span>Medium</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-color-box legend-high"></span>
+            <span>High (&ge; 0.65)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Control & Tradeoff Sidebar (30%) -->
+    <aside class="sidebar-panel" aria-label="Route Planning Control Panel">
+      
+      <!-- Input Controls Card -->
+      <div class="input-card">
+        <div class="form-group">
+          <label class="form-label" for="origin-input">
+            <span>Departure Origin</span>
+            <button type="button" class="btn-locate" onclick="useCurrentLocation()">📍 Use my location</button>
+          </label>
+          <div class="input-wrapper">
+            <span class="input-icon">🟢</span>
+            <input 
+              type="text" 
+              id="origin-input" 
+              class="form-input" 
+              placeholder="Latitude, Longitude (e.g. 37.7749, -122.4194)" 
+              value="37.7749, -122.4194"
+            >
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="dest-input">Target Destination</label>
+          <div class="input-wrapper">
+            <span class="input-icon">🏁</span>
+            <input 
+              type="text" 
+              id="dest-input" 
+              class="form-input" 
+              placeholder="Latitude, Longitude (e.g. 37.8080, -122.4177)" 
+              value="37.8080, -122.4177"
+            >
+          </div>
+        </div>
+
+        <!-- Presets -->
+        <div class="presets-container">
+          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">Quick Presets:</span>
+          <button type="button" class="preset-chip" onclick="setPreset(37.7749, -122.4194, 37.8080, -122.4177)">Downtown → Fisherman's Wharf</button>
+          <button type="button" class="preset-chip" onclick="setPreset(37.7690, -122.4467, 37.7760, -122.5100)">Haight → Ocean Beach</button>
+        </div>
+
+        <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()">
+          ⚡ Compute Route Safety Risk
+        </button>
+      </div>
+
+      <!-- Tradeoff Visualizer Card -->
+      <div class="tradeoff-card">
+        <div class="section-title">
+          <span>Risk vs. ETA Tradeoff</span>
+          <span style="font-size: 11px; color: var(--text-muted);">Scatter Plot</span>
+        </div>
+        <div class="tradeoff-svg-wrapper" id="tradeoff-chart-container">
+          <!-- Rendered via JavaScript -->
+        </div>
+      </div>
+
+      <!-- Route Alternative Results -->
+      <div class="routes-container">
+        <div class="section-title">
+          <span>Alternative Routes</span>
+          <span style="font-size: 11px; color: var(--text-muted);" id="route-count-label">3 Options</span>
+        </div>
+
+        <div id="routes-list">
+          <div class="state-container">
+            <p>Click "Compute Route Safety Risk" to analyze alternative corridors.</p>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+
+  </main>
+
+  <!-- Application Logic Scripts -->
+  <script src="js/api_client.js"></script>
+  <script src="js/route_renderer.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/map.js"></script>
+
+  <!-- Google Maps JavaScript API with fallback loader -->
+  <script>
+    // Check if key placeholder is unreplaced
+    const GOOGLE_KEY = "YOUR_KEY";
+    if (GOOGLE_KEY === "YOUR_KEY" || !GOOGLE_KEY) {
+      document.getElementById("config-banner").style.display = "flex";
+    }
+  </script>
+  <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_KEY&libraries=geometry&callback=initMap"></script>
+
+</body>
+</html>

@@ -1,0 +1,147 @@
+"""Test suite for polyline resampling, 3-factor composite risk aggregation, and route ranking."""
+
+from __future__ import annotations
+
+from typing import List, Tuple
+from unittest.mock import patch
+
+import numpy as np
+import pytest
+
+from src.routing.polyline import decode_polyline, resample_points
+from src.routing.risk_aggregator import aggregate_route_risk
+from src.routing.route_ranker import rank_routes
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+
+def test_polyline_decode_and_resample() -> None:
+    """Verify polyline decoding and equidistant Haversine resampling."""
+    # Simple encoded polyline representing a short straight segment in SF
+    encoded = "mfe~F`abjV_@lC"
+    coords = decode_polyline(encoded)
+
+    assert len(coords) >= 2
+    assert isinstance(coords[0], tuple)
+
+    # Resample at 50m spacing
+    resampled = resample_points(coords, spacing_m=50.0)
+    assert len(resampled) >= len(coords)
+
+
+def test_aggregate_route_risk_synthetic_5_points_all_equal() -> None:
+    """CRITICAL: Synthetic 5-point polyline where all cells have identical risk score = 0.20."""
+    points: List[Tuple[float, float]] = [
+        (37.7749, -122.4194),
+        (37.7758, -122.4180),
+        (37.7767, -122.4166),
+        (37.7776, -122.4152),
+        (37.7785, -122.4138),
+    ]
+
+    # Mock lookup where all points resolve to a cell with risk = 0.20
+    mock_lookup = {
+        "cell_a": 0.20,
+    }
+    weights = {"weight_mean": 0.5, "weight_peak": 0.3, "weight_fraction": 0.2}
+
+    # Patch point_to_h3 to return 'cell_a'
+    with patch("src.routing.risk_aggregator.point_to_h3", return_value="cell_a"):
+        result = aggregate_route_risk(
+            points=points,
+            lookup=mock_lookup,
+            weights=weights,
+        )
+
+    # Expected:
+    # mean_risk = 0.20
+    # peak_risk (95th pct) = 0.20
+    # fraction_high (threshold >= 0.7) = 0.0
+    # score = 0.5 * 0.20 + 0.3 * 0.20 + 0.2 * 0.0 = 0.10 + 0.06 + 0.00 = 0.1600
+    assert result["mean_risk"] == 0.20
+    assert result["peak_risk"] == 0.20
+    assert result["fraction_high_risk"] == 0.0
+    assert abs(result["risk_score"] - 0.16) < 1e-4
+    assert result["risk_level"] == "low"
+    assert len(result["per_point_risk"]) == 5
+
+
+def test_aggregate_route_risk_one_peak_hotspot() -> None:
+    """CRITICAL: Test that an isolated severe hazard (one peak) elevates composite risk significantly."""
+    points: List[Tuple[float, float]] = [
+        (37.7749, -122.4194),
+        (37.7758, -122.4180),
+        (37.7767, -122.4166),
+        (37.7776, -122.4152),
+        (37.7785, -122.4138),
+    ]
+
+    cell_sequence = ["cell_safe", "cell_safe", "cell_safe", "cell_safe", "cell_hotspot"]
+    mock_lookup = {"cell_safe": 0.10, "cell_hotspot": 0.90}
+    weights = {"weight_mean": 0.5, "weight_peak": 0.3, "weight_fraction": 0.2}
+
+    with patch("src.routing.risk_aggregator.point_to_h3", side_effect=cell_sequence):
+        result = aggregate_route_risk(
+            points=points,
+            lookup=mock_lookup,
+            weights=weights,
+        )
+
+    # Expected:
+    # array: [0.10, 0.10, 0.10, 0.10, 0.90]
+    # mean = (0.4 + 0.9) / 5 = 0.26
+    # 95th peak = 0.90 (or ~0.8)
+    # fraction_high (>= 0.7) = 1/5 = 0.20
+    # score = 0.5 * 0.26 + 0.3 * peak + 0.2 * 0.20 > mean
+    assert result["fraction_high_risk"] == 0.20
+    assert result["peak_risk"] > 0.70
+    assert result["risk_score"] > result["mean_risk"]
+    assert result["highest_risk_point"] is not None
+    assert result["highest_risk_point"]["risk_score"] == 0.90
+
+
+def test_aggregate_route_risk_empty_input() -> None:
+    """Verify that an empty list of route points returns a safe zero fallback."""
+    result = aggregate_route_risk(points=[], lookup={})
+    assert result["risk_score"] == 0.0
+    assert result["mean_risk"] == 0.0
+    assert result["per_point_risk"] == []
+
+
+def test_rank_routes_safety_vs_eta_tradeoff() -> None:
+    """Verify that route ranker prioritizes safer alternatives when ETA difference is modest."""
+    routes = [
+        {
+            "route_index": 0,
+            "summary": "Fast Highway Route (Hazardous)",
+            "duration_sec": 1200,  # 20 min (fastest)
+            "distance_m": 10000,
+            "risk_score": 0.85,  # High risk
+            "risk_level": "high",
+            "reason": "Dangerous merge lanes",
+        },
+        {
+            "route_index": 1,
+            "summary": "Safer Parkway Route (Moderate ETA)",
+            "duration_sec": 1320,  # 22 min (+2 min)
+            "distance_m": 10500,
+            "risk_score": 0.25,  # Much lower risk
+            "risk_level": "low",
+            "reason": "Regulated signals",
+        },
+    ]
+
+    ranked = rank_routes(routes, alpha_penalty_per_min=0.02)
+
+    # Route 1 has:
+    # excess_min = 2.0, eta_penalty = 0.04
+    # blended_score = 0.25 * (1 + 0.04) = 0.26
+    # Route 0 has:
+    # excess_min = 0.0, eta_penalty = 0.0
+    # blended_score = 0.85 * (1 + 0.0) = 0.85
+
+    assert len(ranked) == 2
+    assert ranked[0]["route_index"] == 1
+    assert ranked[0]["is_recommended"] is True
+    assert "safer" in ranked[0]["recommendation_text"].lower()
