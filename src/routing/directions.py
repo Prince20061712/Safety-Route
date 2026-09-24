@@ -112,58 +112,119 @@ def _generate_fallback_routes(
     ]
 
 
+def _query_osrm_endpoint(
+    coords: List[Tuple[float, float]],
+) -> Optional[Dict[str, Any]]:
+    """Query OSRM server for driving path over HTTP."""
+    import requests
+
+    coord_str = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in coords)
+    url = f"http://router.project-osrm.org/route/v1/driving/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"
+
+    try:
+        resp = requests.get(url, timeout=4.5)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception:
+        # Fallback to HTTPS with curl subprocess if HTTP proxy is restricted
+        try:
+            import subprocess
+            import json
+            cmd = ["curl", "-s", f"https://router.project-osrm.org/route/v1/driving/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"]
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            if out.returncode == 0 and out.stdout:
+                return json.loads(out.stdout)
+        except Exception:
+            pass
+    return None
+
+
 def _fetch_osrm_routes(
     origin: Dict[str, float],
     destination: Dict[str, float],
 ) -> Optional[List[Dict[str, Any]]]:
-    """Fetch real-world driving routes from Open Source Routing Machine (OSRM) engine.
+    """Fetch 100% real-world road network driving routes and alternatives from OSRM.
 
-    Returns exact turn-by-turn road polylines along real street networks with zero API key.
+    Extracts actual turn-by-turn road curves and street names along genuine road networks.
     """
-    import requests
-
     lat1, lng1 = origin["lat"], origin["lng"]
     lat2, lng2 = destination["lat"], destination["lng"]
 
-    url = (
-        f"https://router.project-osrm.org/route/v1/driving/"
-        f"{lng1},{lat1};{lng2},{lat2}?overview=full&geometries=polyline&alternatives=true"
-    )
+    # 1. Query direct route with alternatives
+    data = _query_osrm_endpoint([(lat1, lng1), (lat2, lng2)])
+    routes_found: List[Dict[str, Any]] = []
 
-    try:
-        resp = requests.get(url, timeout=4.0)
-        if resp.status_code == 200:
-            data = resp.json()
-            raw_routes = data.get("routes", [])
-            if raw_routes:
-                routes = []
-                for idx, r in enumerate(raw_routes):
-                    polyline = r.get("geometry", "")
-                    dur_s = int(r.get("duration", 600))
-                    dist_m = int(r.get("distance", 5000))
+    if data and "routes" in data:
+        for idx, r in enumerate(data["routes"]):
+            polyline = r.get("geometry", "")
+            if not polyline:
+                continue
 
-                    # Format descriptive summary
-                    if idx == 0:
-                        summary = "via Primary Street Network (OSM)"
-                    elif idx == 1:
-                        summary = "via Secondary Arterial Bypass (OSM)"
-                    else:
-                        summary = f"via Alternative Corridor {idx + 1} (OSM)"
+            # Extract real street names from steps
+            streets: List[str] = []
+            for leg in r.get("legs", []):
+                for step in leg.get("steps", []):
+                    name = step.get("name", "").strip()
+                    if name and name not in streets:
+                        streets.append(name)
 
-                    routes.append(
+            summary = "via " + " & ".join(streets[:2]) if streets else f"Alternative Route {idx + 1}"
+            dur_s = int(r.get("duration", 600))
+            dist_m = int(r.get("distance", 5000))
+
+            routes_found.append(
+                {
+                    "route_index": len(routes_found),
+                    "summary": summary,
+                    "polyline": polyline,
+                    "duration_sec": dur_s,
+                    "distance_m": dist_m,
+                    "warnings": [],
+                }
+            )
+
+    # 2. If OSRM only returned 1 route, query lateral waypoint corridors for real alternatives
+    if len(routes_found) == 1:
+        mid_lat = (lat1 + lat2) / 2.0
+        mid_lng = (lng1 + lng2) / 2.0
+        d_lat = lat2 - lat1
+        d_lng = lng2 - lng1
+
+        # Calculate perpendicular offsets (~20% lateral detour on real road grid)
+        via_east = (mid_lat - 0.25 * d_lng, mid_lng + 0.25 * d_lat)
+        via_west = (mid_lat + 0.25 * d_lng, mid_lng - 0.25 * d_lat)
+
+        for via in (via_east, via_west):
+            alt_data = _query_osrm_endpoint([(lat1, lng1), via, (lat2, lng2)])
+            if alt_data and alt_data.get("routes"):
+                alt_r = alt_data["routes"][0]
+                alt_poly = alt_r.get("geometry", "")
+                if alt_poly:
+                    alt_streets = []
+                    for leg in alt_r.get("legs", []):
+                        for step in leg.get("steps", []):
+                            name = step.get("name", "").strip()
+                            if name and name not in alt_streets:
+                                alt_streets.append(name)
+                    alt_summary = (
+                        "via " + " & ".join(alt_streets[:2])
+                        if alt_streets
+                        else f"Alternative Corridor {len(routes_found) + 1}"
+                    )
+                    routes_found.append(
                         {
-                            "route_index": idx,
-                            "summary": summary,
-                            "polyline": polyline,
-                            "duration_sec": dur_s,
-                            "distance_m": dist_m,
+                            "route_index": len(routes_found),
+                            "summary": alt_summary,
+                            "polyline": alt_poly,
+                            "duration_sec": int(alt_r.get("duration", 700)),
+                            "distance_m": int(alt_r.get("distance", 6000)),
                             "warnings": [],
                         }
                     )
-                logger.info(f"Retrieved {len(routes)} real road route(s) from OpenStreetMap OSRM engine.")
-                return routes
-    except Exception as err:
-        logger.warning(f"OSRM routing request failed: {err}")
+
+    if routes_found:
+        logger.info(f"Retrieved {len(routes_found)} real road route(s) from OpenStreetMap OSRM engine.")
+        return routes_found
 
     return None
 

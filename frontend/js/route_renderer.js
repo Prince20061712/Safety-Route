@@ -1,6 +1,7 @@
 /**
- * Smart Route Risk Advisor - Route Map Renderer
- * Renders colored risk polylines, hazard markers, and interactive popups on Leaflet Map.
+ * Smart Route Risk Advisor - Google Maps Route Renderer
+ * Renders colored safety risk polylines, start/end markers, and interactive InfoWindows
+ * on the official Google Maps API instance.
  */
 
 const RISK_COLORS = {
@@ -9,50 +10,57 @@ const RISK_COLORS = {
   high: "#ef4444",
 };
 
-let activeLeafletPolylines = [];
-let activeLeafletMarkers = [];
+let activeGooglePolylines = [];
+let activeGoogleMarkers = [];
+let activeInfoWindow = null;
 
 const RouteRenderer = {
   /**
-   * Render alternative routes with risk color encoding on the Leaflet map.
+   * Render alternative routes with risk color encoding on the Google Map instance.
    * @param {Array} routes List of evaluated route objects.
-   * @param {L.Map} map Leaflet Map instance.
+   * @param {google.maps.Map} map Google Map instance.
    * @param {Function} onSelectRoute Callback invoked when a route is clicked.
    */
   renderRoutes(routes, map, onSelectRoute) {
-    this.clearMap(map);
+    this.clearMap();
 
-    if (!map || !routes || routes.length === 0) {
+    if (!map || !routes || routes.length === 0 || !window.google || !google.maps) {
       return;
     }
 
-    const allLatlngs = [];
+    const bounds = new google.maps.LatLngBounds();
 
-    // Sort: non-recommended first, recommended on top
+    // Sort: non-recommended first, recommended rendered on top
     const sortedRoutes = [...routes].sort((a, b) => (a.is_recommended ? 1 : -1));
 
     sortedRoutes.forEach((route) => {
       const coords = this._decodePolyline(route.polyline);
       if (coords.length === 0) return;
 
-      coords.forEach((pt) => allLatlngs.push(pt));
+      const path = coords.map((pt) => {
+        const latLng = new google.maps.LatLng(pt.lat, pt.lng);
+        bounds.extend(latLng);
+        return latLng;
+      });
 
       const strokeColor = RISK_COLORS[route.risk_level] || "#3b82f6";
       const isRec = Boolean(route.is_recommended);
 
-      const polyline = L.polyline(coords, {
-        color: strokeColor,
-        weight: isRec ? 6 : 4,
-        opacity: isRec ? 0.95 : 0.65,
-        lineCap: "round",
-        lineJoin: "round",
-      }).addTo(map);
+      const polyline = new google.maps.Polyline({
+        path: path,
+        geodesic: true,
+        strokeColor: strokeColor,
+        strokeOpacity: isRec ? 0.95 : 0.65,
+        strokeWeight: isRec ? 6 : 4,
+        zIndex: isRec ? 10 : 1,
+        map: map,
+      });
 
       const durationMin = Math.round(route.eta_sec / 60);
       const distanceKm = (route.distance_m / 1000).toFixed(1);
 
-      const popupHtml = `
-        <div style="font-family: 'Inter', sans-serif; color: #111827; padding: 4px; max-width: 250px;">
+      const infoContent = `
+        <div style="font-family: 'Inter', sans-serif; color: #111827; padding: 6px; max-width: 260px;">
           <div style="font-size: 14px; font-weight: 700; margin-bottom: 4px;">${route.summary}</div>
           <div style="font-size: 12px; margin-bottom: 6px;">
             <b>Safety Risk:</b> <span style="color: ${strokeColor}; font-weight: 700;">${(route.risk_score * 100).toFixed(0)}/100 (${route.risk_level.toUpperCase()})</span><br>
@@ -64,103 +72,136 @@ const RouteRenderer = {
         </div>
       `;
 
-      polyline.bindPopup(popupHtml);
+      polyline.addListener("click", (e) => {
+        if (activeInfoWindow) activeInfoWindow.close();
+        activeInfoWindow = new google.maps.InfoWindow({
+          content: infoContent,
+          position: e.latLng,
+        });
+        activeInfoWindow.open(map);
 
-      polyline.on("click", () => {
         if (onSelectRoute) {
           onSelectRoute(route.route_index);
         }
       });
 
-      activeLeafletPolylines.push({ polyline, routeIndex: route.route_index, route });
+      activeGooglePolylines.push({
+        polyline,
+        routeIndex: route.route_index,
+        route,
+        baseColor: strokeColor,
+      });
     });
 
-    // Add Start & End Markers
+    // Add Start (A) & Destination (B) Markers
     if (routes[0]) {
       const firstRoute = routes[0];
       const coords = this._decodePolyline(firstRoute.polyline);
 
       if (coords.length > 0) {
-        const startIcon = L.divIcon({
-          className: "custom-marker-start",
-          html: `<div style="background: #22c55e; color: #fff; font-weight: bold; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 10px rgba(34,197,94,0.6); border: 2px solid #fff;">A</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
+        // Start Marker (A)
+        const startMarker = new google.maps.Marker({
+          position: coords[0],
+          map: map,
+          label: { text: "A", color: "#ffffff", fontWeight: "bold" },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 14,
+            fillColor: "#22c55e",
+            fillOpacity: 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2,
+          },
+          title: "Departure Origin",
         });
 
-        const endIcon = L.divIcon({
-          className: "custom-marker-end",
-          html: `<div style="background: #ef4444; color: #fff; font-weight: bold; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 10px rgba(239,68,68,0.6); border: 2px solid #fff;">B</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13],
+        // End Marker (B)
+        const endMarker = new google.maps.Marker({
+          position: coords[coords.length - 1],
+          map: map,
+          label: { text: "B", color: "#ffffff", fontWeight: "bold" },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 14,
+            fillColor: "#ef4444",
+            fillOpacity: 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2,
+          },
+          title: "Target Destination",
         });
 
-        const markerA = L.marker(coords[0], { icon: startIcon }).addTo(map).bindPopup("<b>Departure Origin</b>");
-        const markerB = L.marker(coords[coords.length - 1], { icon: endIcon }).addTo(map).bindPopup("<b>Target Destination</b>");
+        activeGoogleMarkers.push(startMarker, endMarker);
 
-        activeLeafletMarkers.push(markerA, markerB);
-
-        // Highlight Highest Hazard Hotspot
+        // Highlight Apex Hazard Bottleneck
         if (firstRoute.highest_risk_point && firstRoute.highest_risk_point.lat) {
-          const hazardIcon = L.divIcon({
-            className: "custom-marker-hazard",
-            html: `<div style="background: #ef4444; color: #fff; font-size: 11px; font-weight: 800; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 12px #ef4444; border: 2px solid #fff;">⚠️</div>`,
-            iconSize: [22, 22],
-            iconAnchor: [11, 11],
+          const hazardMarker = new google.maps.Marker({
+            position: {
+              lat: firstRoute.highest_risk_point.lat,
+              lng: firstRoute.highest_risk_point.lng,
+            },
+            map: map,
+            label: { text: "⚠️", fontSize: "12px" },
+            icon: {
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 12,
+              fillColor: "#dc2626",
+              fillOpacity: 0.9,
+              strokeColor: "#ffffff",
+              strokeWeight: 2,
+            },
+            title: `Apex Hazard Hotspot (Risk: ${firstRoute.highest_risk_point.risk_score.toFixed(2)})`,
           });
-          const hazardMarker = L.marker(
-            [firstRoute.highest_risk_point.lat, firstRoute.highest_risk_point.lng],
-            { icon: hazardIcon }
-          ).addTo(map).bindPopup(`<b>Apex Hazard Bottleneck</b><br>Risk Score: ${firstRoute.highest_risk_point.risk_score.toFixed(2)}`);
-          activeLeafletMarkers.push(hazardMarker);
+          activeGoogleMarkers.push(hazardMarker);
         }
       }
     }
 
-    if (allLatlngs.length > 0) {
-      map.fitBounds(L.latLngBounds(allLatlngs), { padding: [40, 40] });
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds);
     }
   },
 
   /**
-   * Highlight a specific route polyline when clicked or selected from cards.
+   * Highlight a selected route polyline.
    */
   highlightRoute(routeIndex) {
-    activeLeafletPolylines.forEach(({ polyline, routeIndex: idx, route }) => {
+    activeGooglePolylines.forEach(({ polyline, routeIndex: idx, baseColor }) => {
       const isSelected = idx === routeIndex;
-      const baseColor = RISK_COLORS[route.risk_level] || "#3b82f6";
-
       if (isSelected) {
-        polyline.setStyle({
-          color: baseColor,
-          opacity: 1.0,
-          weight: 7,
+        polyline.setOptions({
+          strokeColor: baseColor,
+          strokeOpacity: 1.0,
+          strokeWeight: 7,
+          zIndex: 20,
         });
-        polyline.bringToFront();
       } else {
-        polyline.setStyle({
-          color: baseColor,
-          opacity: 0.4,
-          weight: 3.5,
+        polyline.setOptions({
+          strokeColor: baseColor,
+          strokeOpacity: 0.35,
+          strokeWeight: 3.5,
+          zIndex: 1,
         });
       }
     });
   },
 
   /**
-   * Clear all active layers.
+   * Clear all active polylines and markers from map.
    */
-  clearMap(map) {
-    if (map) {
-      activeLeafletPolylines.forEach(({ polyline }) => map.removeLayer(polyline));
-      activeLeafletMarkers.forEach((m) => map.removeLayer(m));
+  clearMap() {
+    activeGooglePolylines.forEach(({ polyline }) => polyline.setMap(null));
+    activeGoogleMarkers.forEach((m) => m.setMap(null));
+    if (activeInfoWindow) {
+      activeInfoWindow.close();
+      activeInfoWindow = null;
     }
-    activeLeafletPolylines = [];
-    activeLeafletMarkers = [];
+    activeGooglePolylines = [];
+    activeGoogleMarkers = [];
   },
 
   /**
-   * Internal polyline decoding algorithm.
+   * Decode encoded Google polyline string into array of {lat, lng} objects.
    */
   _decodePolyline(encoded) {
     if (!encoded) return [];
@@ -188,7 +229,7 @@ const RouteRenderer = {
       let dlng = ((result & 1) ? ~(result >> 1) : (result >> 1));
       lng += dlng;
 
-      points.push([lat / 1e5, lng / 1e5]);
+      points.push({ lat: lat / 1e5, lng: lng / 1e5 });
     }
     return points;
   },

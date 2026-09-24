@@ -1,70 +1,150 @@
 /**
- * Smart Route Risk Advisor - Universal Map Controller
- * Initializes interactive dark map (Leaflet with CartoDB Dark Matter / OSM),
- * manages coordinates selection, GPS geolocation, and route evaluations.
+ * Smart Route Risk Advisor - Google Maps Controller
+ * Initializes official Google Maps JavaScript API instance, handles dark-themed styling,
+ * map clicks for coordinate selection, and triggers ML route safety evaluations.
  */
 
-let leafletMap = null;
+let googleMap = null;
 let currentRoutes = [];
 
 // Default Map Center: San Francisco
-const DEFAULT_CENTER = [37.7749, -122.4194];
+const DEFAULT_CENTER = { lat: 37.7749, lng: -122.4194 };
+
+// Modern Dark Theme Styling for Google Maps
+const GOOGLE_MAPS_DARK_STYLE = [
+  { elementType: "geometry", stylers: [{ color: "#111827" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#111827" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#9ca3af" }] },
+  {
+    featureType: "administrative.locality",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#d1d5db" }],
+  },
+  {
+    featureType: "poi",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#6b7280" }],
+  },
+  {
+    featureType: "poi.park",
+    elementType: "geometry",
+    stylers: [{ color: "#14251b" }],
+  },
+  {
+    featureType: "road",
+    elementType: "geometry",
+    stylers: [{ color: "#1f2937" }],
+  },
+  {
+    featureType: "road",
+    elementType: "geometry.stroke",
+    stylers: [{ color: "#111827" }],
+  },
+  {
+    featureType: "road",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#9ca3af" }],
+  },
+  {
+    featureType: "road.highway",
+    elementType: "geometry",
+    stylers: [{ color: "#374151" }],
+  },
+  {
+    featureType: "road.highway",
+    elementType: "geometry.stroke",
+    stylers: [{ color: "#1f2937" }],
+  },
+  {
+    featureType: "road.highway",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#f3f4f6" }],
+  },
+  {
+    featureType: "transit",
+    elementType: "geometry",
+    stylers: [{ color: "#1f2937" }],
+  },
+  {
+    featureType: "water",
+    elementType: "geometry",
+    stylers: [{ color: "#0a0e17" }],
+  },
+  {
+    featureType: "water",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#4b5563" }],
+  },
+];
 
 /**
- * Initialize map instance on page load with clean, high-resolution OpenStreetMap and Esri tiles.
+ * Global Callback invoked by Google Maps JS SDK once loaded.
  */
-function initAppMap() {
-  console.log("Initializing interactive real OpenStreetMap & Esri map...");
+function initGoogleMap() {
+  console.log("Initializing official Google Maps JavaScript API instance...");
   const mapElement = document.getElementById("map");
   if (!mapElement) return;
 
   try {
-    // 1. OpenStreetMap Standard (Full Real Streets, Buildings & Labels)
-    const osmStandard = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-    });
-
-    // 2. Esri World Street Navigation Map
-    const esriStreets = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
-      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ',
-      maxZoom: 19,
-    });
-
-    // 3. Esri World Topo Map
-    const esriTopo = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", {
-      attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, USGS, NPS',
-      maxZoom: 19,
-    });
-
-    // 4. Esri Satellite Imagery
-    const esriImagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS',
-      maxZoom: 19,
-    });
-
-    leafletMap = L.map("map", {
+    googleMap = new google.maps.Map(mapElement, {
       center: DEFAULT_CENTER,
       zoom: 13,
+      styles: GOOGLE_MAPS_DARK_STYLE,
+      disableDefaultUI: false,
       zoomControl: true,
-      layers: [osmStandard],
+      mapTypeControl: true,
+      streetViewControl: false,
+      fullscreenControl: true,
     });
-
-    // Add Layer Switcher Control
-    const baseMaps = {
-      "🗺️ Real Street Map (OSM)": osmStandard,
-      "🏙️ Detailed Navigation (Esri)": esriStreets,
-      "⛰️ Topographic Map": esriTopo,
-      "🛰️ Satellite Imagery": esriImagery,
-    };
-    L.control.layers(baseMaps, null, { position: "topright" }).addTo(leafletMap);
 
     // Map Click Handler for setting Coordinates
-    leafletMap.on("click", (e) => {
-      handleMapCoordinateClick(e.latlng.lat, e.latlng.lng);
+    googleMap.addListener("click", (e) => {
+      const lat = e.latLng.lat();
+      const lng = e.latLng.lng();
+      handleMapCoordinateClick(lat, lng);
     });
 
-    // Verify Backend Health Status
+    // Initialize Google Places Autocomplete if places library is available
+    const originInput = document.getElementById("origin-input");
+    const destInput = document.getElementById("dest-input");
+
+    if (window.google && google.maps && google.maps.places) {
+      if (originInput) {
+        const autoOrigin = new google.maps.places.Autocomplete(originInput);
+        autoOrigin.addListener("place_changed", () => {
+          const place = autoOrigin.getPlace();
+          if (place.geometry && place.geometry.location) {
+            originInput.dataset.lat = place.geometry.location.lat();
+            originInput.dataset.lng = place.geometry.location.lng();
+          }
+        });
+      }
+      if (destInput) {
+        const autoDest = new google.maps.places.Autocomplete(destInput);
+        autoDest.addListener("place_changed", () => {
+          const place = autoDest.getPlace();
+          if (place.geometry && place.geometry.location) {
+            destInput.dataset.lat = place.geometry.location.lat();
+            destInput.dataset.lng = place.geometry.location.lng();
+            runSearch();
+          }
+        });
+      }
+    }
+
+    // Enter Key Trigger
+    [originInput, destInput].forEach((inp) => {
+      if (inp) {
+        inp.addEventListener("keypress", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            runSearch();
+          }
+        });
+      }
+    });
+
+    // Check Backend Service Health
     checkApiConnection();
 
     // Trigger Initial Search
@@ -72,12 +152,66 @@ function initAppMap() {
       runSearch();
     }, 400);
   } catch (error) {
-    console.error("Error creating Leaflet map instance:", error);
+    console.error("Error creating Google Map instance:", error);
   }
 }
 
 /**
- * Handle user clicking on the map to set origin and destination coordinates.
+ * Universal Address Geocoder: Resolves coordinate strings OR real street addresses / place names.
+ */
+async function geocodeAddress(inputStr) {
+  if (!inputStr || !inputStr.trim()) return null;
+  const cleanStr = inputStr.trim();
+
+  // 1. Direct coordinate numeric parsing (e.g. "37.7749, -122.4194")
+  const coordMatch = cleanStr.match(/^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?),\s*[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)$/);
+  if (coordMatch) {
+    const parts = cleanStr.split(",").map((s) => parseFloat(s.trim()));
+    return { lat: parts[0], lng: parts[1] };
+  }
+
+  // 2. Google Maps Geocoder if available
+  if (window.google && google.maps && google.maps.Geocoder) {
+    try {
+      const geocoder = new google.maps.Geocoder();
+      const result = await new Promise((resolve, reject) => {
+        geocoder.geocode({ address: cleanStr }, (results, status) => {
+          if (status === "OK" && results && results[0]) {
+            const loc = results[0].geometry.location;
+            resolve({ lat: loc.lat(), lng: loc.lng() });
+          } else {
+            reject(new Error(status));
+          }
+        });
+      });
+      return result;
+    } catch (gErr) {
+      console.warn("Google Geocoding fallback to OpenStreetMap Nominatim:", gErr);
+    }
+  }
+
+  // 3. OpenStreetMap Nominatim Free Geocoder (Global Address & Place Search)
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(cleanStr)}`;
+    const resp = await fetch(url, { headers: { "Accept-Language": "en" } });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.length > 0) {
+        return {
+          lat: parseFloat(data[0].lat),
+          lng: parseFloat(data[0].lon),
+        };
+      }
+    }
+  } catch (nomErr) {
+    console.warn("Nominatim geocoding failed:", nomErr);
+  }
+
+  return null;
+}
+
+/**
+ * Handle user clicking on map to choose origin and destination.
  */
 function handleMapCoordinateClick(lat, lng) {
   const originInput = document.getElementById("origin-input");
@@ -91,7 +225,6 @@ function handleMapCoordinateClick(lat, lng) {
     destInput.value = coordsStr;
     runSearch();
   } else {
-    // Reset and start from origin
     originInput.value = coordsStr;
     destInput.value = "";
   }
@@ -113,37 +246,27 @@ async function checkApiConnection() {
 }
 
 /**
- * Parse coordinate string into {lat, lng} object.
- */
-function parseCoordinate(inputStr) {
-  if (!inputStr) return null;
-  const parts = inputStr.split(",").map((s) => parseFloat(s.trim()));
-  if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-    return { lat: parts[0], lng: parts[1] };
-  }
-  return null;
-}
-
-/**
  * Execute route evaluation workflow.
  */
 async function runSearch() {
   const originStr = document.getElementById("origin-input").value;
   const destStr = document.getElementById("dest-input").value;
 
-  const origin = parseCoordinate(originStr) || { lat: 37.7749, lng: -122.4194 };
-  const destination = parseCoordinate(destStr) || { lat: 37.8080, lng: -122.4177 };
-
   window.UI.setLoading(true);
 
   try {
+    const origin = (await geocodeAddress(originStr)) || DEFAULT_CENTER;
+    const destination = (await geocodeAddress(destStr)) || { lat: 37.8080, lng: -122.4177 };
+
     const routes = await window.ApiClient.fetchRoutes(origin, destination);
     currentRoutes = routes;
 
-    // Render Routes on Leaflet Map
-    window.RouteRenderer.renderRoutes(routes, leafletMap, (selectedIndex) => {
-      window.onRouteSelected(selectedIndex);
-    });
+    // Render Routes on Google Map
+    if (googleMap) {
+      window.RouteRenderer.renderRoutes(routes, googleMap, (selectedIndex) => {
+        window.onRouteSelected(selectedIndex);
+      });
+    }
 
     // Render Sidebar Route Cards
     window.UI.renderRouteCards(routes, (selectedIndex) => {
@@ -152,12 +275,17 @@ async function runSearch() {
   } catch (err) {
     console.warn("API route request fallback:", err);
 
+    const origin = (await geocodeAddress(originStr)) || DEFAULT_CENTER;
+    const destination = (await geocodeAddress(destStr)) || { lat: 37.8080, lng: -122.4177 };
+
     const demoRoutes = getSyntheticDemoRoutes(origin, destination);
     currentRoutes = demoRoutes;
 
-    window.RouteRenderer.renderRoutes(demoRoutes, leafletMap, (selectedIndex) => {
-      window.onRouteSelected(selectedIndex);
-    });
+    if (googleMap) {
+      window.RouteRenderer.renderRoutes(demoRoutes, googleMap, (selectedIndex) => {
+        window.onRouteSelected(selectedIndex);
+      });
+    }
 
     window.UI.renderRouteCards(demoRoutes, (selectedIndex) => {
       window.RouteRenderer.highlightRoute(selectedIndex);
@@ -193,27 +321,28 @@ function useCurrentLocation() {
         const userLng = position.coords.longitude;
         const latStr = userLat.toFixed(4);
         const lngStr = userLng.toFixed(4);
-        
+
         document.getElementById("origin-input").value = `${latStr}, ${lngStr}`;
-        
-        // If current destination is outside a 100km radius of user location, set a nearby destination (~3km away)
+
+        // Set nearby local destination if destination was previously set far away
         const currentDest = parseCoordinate(document.getElementById("dest-input").value);
         const isFar = !currentDest || Math.abs(currentDest.lat - userLat) > 0.5 || Math.abs(currentDest.lng - userLng) > 0.5;
-        
+
         if (isFar) {
           const localDestLat = (userLat + 0.025).toFixed(4);
           const localDestLng = (userLng + 0.020).toFixed(4);
           document.getElementById("dest-input").value = `${localDestLat}, ${localDestLng}`;
-          
+
           const banner = document.getElementById("config-banner");
           if (banner) {
             banner.style.display = "flex";
-            banner.querySelector("div").innerHTML = `📍 <b>Local GPS Set:</b> Routing in your current area (${latStr}, ${lngStr}). <i>Note: Kaggle accident training data is modeled on San Francisco metropolitan roads. Click 'SF Presets' to evaluate full ML collision density!</i>`;
+            banner.querySelector("div").innerHTML = `📍 <b>Local GPS Set:</b> Routing in your current area (${latStr}, ${lngStr}). <i>Click 'SF Presets' to evaluate the full machine learning collision model.</i>`;
           }
         }
-        
-        if (leafletMap) {
-          leafletMap.setView([userLat, userLng], 13);
+
+        if (googleMap) {
+          googleMap.setCenter({ lat: userLat, lng: userLng });
+          googleMap.setZoom(13);
         }
         runSearch();
       },
@@ -227,7 +356,7 @@ function useCurrentLocation() {
 }
 
 /**
- * Apply preset location pairs.
+ * Apply preset location coordinate pairs.
  */
 function setPreset(originLat, originLng, destLat, destLng) {
   document.getElementById("origin-input").value = `${originLat}, ${originLng}`;
@@ -236,7 +365,29 @@ function setPreset(originLat, originLng, destLat, destLng) {
 }
 
 /**
- * Synthetic fallback route generator for seamless demo operation.
+ * Apply preset real text addresses or landmark names.
+ */
+function setPresetAddress(originAddress, destAddress) {
+  document.getElementById("origin-input").value = originAddress;
+  document.getElementById("dest-input").value = destAddress;
+  runSearch();
+}
+
+/**
+ * Google Maps Authentication Failure Handler.
+ * Displays user-friendly instructions if billing/key restrictions are active in GCP.
+ */
+window.gm_authFailure = function () {
+  console.warn("Google Maps Auth Warning: Key requires billing enabled in Google Cloud Console.");
+  const banner = document.getElementById("config-banner");
+  if (banner) {
+    banner.style.display = "flex";
+    banner.querySelector("div").innerHTML = `⚠️ <b>Google Maps Notice:</b> Your Google Cloud API Key requires <b>Billing Enabled</b> on Google Cloud Console (with $200 free monthly tier). Learn more at <a href="https://console.cloud.google.com/project/_/billing/enable" target="_blank" style="color: #60a5fa; text-decoration: underline;">Google Cloud Billing</a>.`;
+  }
+};
+
+/**
+ * Synthetic fallback route generator for seamless offline demo operation.
  */
 function getSyntheticDemoRoutes(origin, destination) {
   return [
@@ -285,10 +436,15 @@ function getSyntheticDemoRoutes(origin, destination) {
   ];
 }
 
-// Initialize on DOM load
-document.addEventListener("DOMContentLoaded", initAppMap);
-
 // Global Exports
+window.startGoogleMap = initGoogleMap;
+window.initGoogleMap = initGoogleMap;
 window.runSearch = runSearch;
 window.useCurrentLocation = useCurrentLocation;
 window.setPreset = setPreset;
+window.setPresetAddress = setPresetAddress;
+
+// Check if Google Maps callback fired before map.js was loaded
+if (window._pendingInitGoogleMap && typeof initGoogleMap === "function") {
+  initGoogleMap();
+}

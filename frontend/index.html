@@ -12,9 +12,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Leaflet CSS for seamless universal map fallback -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-
   <!-- Core Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -88,8 +85,8 @@
               type="text" 
               id="origin-input" 
               class="form-input" 
-              placeholder="Latitude, Longitude" 
-              value="37.7749, -122.4194"
+              placeholder="e.g. Times Square, NY or Bandra West, Mumbai" 
+              value="Times Square, New York"
             >
           </div>
         </div>
@@ -102,19 +99,19 @@
               type="text" 
               id="dest-input" 
               class="form-input" 
-              placeholder="Latitude, Longitude" 
-              value="37.8080, -122.4177"
+              placeholder="e.g. Central Park, NY or Juhu, Mumbai" 
+              value="Central Park, New York"
             >
           </div>
         </div>
 
-        <!-- Presets -->
+        <!-- Real World City Presets -->
         <div class="presets-container">
-          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">SF Presets:</span>
-          <button type="button" class="preset-chip" onclick="setPreset(37.7749, -122.4194, 37.8080, -122.4177)">Downtown → Wharf</button>
-          <button type="button" class="preset-chip" onclick="setPreset(37.7690, -122.4467, 37.7760, -122.5100)">Haight → Ocean Beach</button>
-          <button type="button" class="preset-chip" onclick="setPreset(37.7599, -122.4148, 37.7989, -122.4662)">Mission → Presidio</button>
-          <button type="button" class="preset-chip" onclick="setPreset(37.7785, -122.3950, 37.8020, -122.4480)">SoMa → Marina</button>
+          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">City Presets:</span>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Times Square, New York', 'Central Park, New York')">🗽 NYC: Times Sq → Central Pk</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Bandra West, Mumbai', 'Juhu Beach, Mumbai')">🇮🇳 Mumbai: Bandra → Juhu</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('37.7749, -122.4194', '37.8080, -122.4177')">🌉 SF: Downtown → Wharf</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Big Ben, London', 'Tower Bridge, London')">🇬🇧 London: Big Ben → Tower Br</button>
         </div>
 
         <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()">
@@ -151,14 +148,24 @@
 
   </main>
 
-  <!-- Leaflet Library -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Safe Global Google Maps Callback Handler -->
+  <script>
+    window.initGoogleMap = function() {
+      if (typeof window.startGoogleMap === "function") {
+        window.startGoogleMap();
+      } else {
+        window._pendingInitGoogleMap = true;
+      }
+    };
+  </script>
 
-  <!-- Application Logic Scripts -->
-  <script src="js/api_client.js"></script>
-  <script src="js/route_renderer.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/map.js"></script>
+  <!-- Application Logic Scripts (v=2.1 Cache Busting) -->
+  <script src="js/api_client.js?v=2.1"></script>
+  <script src="js/route_renderer.js?v=2.1"></script>
+  <script src="js/ui.js?v=2.1"></script>
+  <script src="js/map.js?v=2.1"></script>
 
+  <!-- Google Maps JavaScript API SDK -->
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpgvr7co82pYYNVAKVdSshrcLKYcn9syI&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>
 </body>
 </html>
