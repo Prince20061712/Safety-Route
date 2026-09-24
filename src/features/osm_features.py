@@ -6,6 +6,7 @@ import re
 from typing import Any, List, Union
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 
 from src.utils.logger import get_logger
@@ -15,15 +16,20 @@ logger = get_logger(__name__)
 
 def _parse_speed_limit(val: Any, default_speed: float = 30.0) -> float:
     """Parse speed limit attribute string or list into a numeric float (mph)."""
-    if pd.isna(val) or val is None:
+    if val is None:
         return default_speed
-    if isinstance(val, (int, float)):
-        return float(val)
-    if isinstance(val, list):
+    if isinstance(val, (list, tuple, np.ndarray)):
         parsed = [_parse_speed_limit(v, default_speed) for v in val]
-        return sum(parsed) / len(parsed) if parsed else default_speed
+        return float(sum(parsed) / len(parsed)) if parsed else default_speed
+    if isinstance(val, (int, float)):
+        if pd.isna(val):
+            return default_speed
+        return float(val)
+    val_str = str(val).strip()
+    if not val_str or val_str.lower() in ("nan", "none", "null"):
+        return default_speed
     # Regex parse digits
-    match = re.search(r"(\d+)", str(val))
+    match = re.search(r"(\d+)", val_str)
     if match:
         return float(match.group(1))
     return default_speed

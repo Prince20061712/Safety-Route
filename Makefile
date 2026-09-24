@@ -6,6 +6,7 @@ install:
 	pip install -e .
 
 pipeline:
+	python -m src.data.download
 	python -m src.data.clean
 	python -m src.features.build_features
 	python -m src.models.train_xgboost

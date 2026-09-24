@@ -33,19 +33,24 @@ def rank_routes(
     logger.info(f"Ranking {len(routes_with_risk)} alternative driving routes...")
 
     # Identify fastest route ETA
-    min_duration_sec = min(r.get("duration_sec", 0) for r in routes_with_risk)
-    fastest_route = min(routes_with_risk, key=lambda r: r.get("duration_sec", 0))
+    def get_duration(rt: Dict[str, Any]) -> int:
+        return int(rt.get("duration_sec", rt.get("eta_sec", 0)))
+
+    min_duration_sec = min(get_duration(r) for r in routes_with_risk)
+    fastest_route = min(routes_with_risk, key=get_duration)
 
     ranked: List[Dict[str, Any]] = []
     for route in routes_with_risk:
         route_copy = dict(route)
-        duration_sec = route_copy.get("duration_sec", 0)
-        risk_score = route_copy.get("risk_score", 0.5)
+        duration_sec = get_duration(route_copy)
+        risk_score = float(route_copy.get("risk_score", 0.5))
 
         excess_min = max(0.0, (duration_sec - min_duration_sec) / 60.0)
         eta_penalty = excess_min * alpha_penalty_per_min
         blended_score = risk_score * (1.0 + eta_penalty)
 
+        route_copy["duration_sec"] = duration_sec
+        route_copy["eta_sec"] = duration_sec
         route_copy["excess_time_min"] = round(excess_min, 1)
         route_copy["eta_penalty"] = round(eta_penalty, 4)
         route_copy["blended_score"] = round(blended_score, 4)
@@ -56,21 +61,22 @@ def rank_routes(
 
     # Determine recommended route
     best_route = ranked[0]
-    fastest_risk = fastest_route.get("risk_score", 0.5)
-    best_risk = best_route.get("risk_score", 0.5)
+    fastest_risk = float(fastest_route.get("risk_score", 0.5))
+    best_risk = float(best_route.get("risk_score", 0.5))
 
     for rank_idx, r in enumerate(ranked, 1):
         r["rank"] = rank_idx
         r["is_recommended"] = rank_idx == 1
+        dur = get_duration(r)
 
         if r["is_recommended"]:
-            if r["duration_sec"] == min_duration_sec:
+            if dur == min_duration_sec:
                 r["recommendation_text"] = (
                     f"Recommended: {r.get('summary', 'Fastest Route')} is both the fastest "
                     f"and safest option (Risk: {best_risk:.2f})."
                 )
             else:
-                diff_min = round((r["duration_sec"] - min_duration_sec) / 60.0, 1)
+                diff_min = round((dur - min_duration_sec) / 60.0, 1)
                 safety_gain = (
                     ((fastest_risk - best_risk) / max(fastest_risk, 1e-4)) * 100.0
                 )
@@ -82,7 +88,7 @@ def rank_routes(
         else:
             r["recommendation_text"] = (
                 f"Alternative option: Risk score {r.get('risk_score', 0):.2f}, "
-                f"ETA {round(r.get('duration_sec', 0) / 60.0, 1)} min."
+                f"ETA {round(dur / 60.0, 1)} min."
             )
 
     logger.info(

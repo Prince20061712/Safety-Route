@@ -14,6 +14,8 @@ logger = get_logger(__name__)
 class HealthResponse(BaseModel):
     """API health status and model metadata schema."""
 
+    model_config = {"protected_namespaces": ()}
+
     status: str = Field(..., description="Server status indicator ('ok' or 'degraded').")
     model_version: str = Field(..., description="Trained model artifact identifier.")
     lookup_rows: int = Field(..., description="Number of precomputed spatial cells in memory.")

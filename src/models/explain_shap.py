@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import shap
 
 from src.models.predict import load_model
@@ -24,9 +24,9 @@ def generate_shap_summary(
     output_path: Optional[Union[str, Path]] = None,
     config: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Generate and save global SHAP summary beeswarm/bar plot for risk model.
+    """Generate and save global SHAP summary feature attribution plot for risk model.
 
-    Saves figure to reports/figures/shap_summary.png.
+    Saves figure to reports/figures/shap_summary.png (or .html).
 
     Args:
         model: Trained tree-based model (e.g. XGBoost).
@@ -50,14 +50,46 @@ def generate_shap_summary(
         explainer = shap.TreeExplainer(model)
         shap_values = explainer.shap_values(X)
 
-        plt.figure(figsize=(10, 6))
-        shap.summary_plot(shap_values, X, show=False)
-        plt.title("Global Feature Impact on Accident Risk (SHAP)", fontsize=14)
-        plt.tight_layout()
-        plt.savefig(fig_path, dpi=300, bbox_inches="tight")
-        plt.close()
+        # Try matplotlib if installed, otherwise generate with plotly
+        try:
+            import matplotlib.pyplot as plt
 
-        logger.info(f"Saved SHAP summary plot to {fig_path}")
+            plt.figure(figsize=(10, 6))
+            shap.summary_plot(shap_values, X, show=False)
+            plt.title("Global Feature Impact on Accident Risk (SHAP)", fontsize=14)
+            plt.tight_layout()
+            plt.savefig(fig_path, dpi=300, bbox_inches="tight")
+            plt.close()
+            logger.info(f"Saved SHAP summary plot via matplotlib to {fig_path}")
+            return
+        except ImportError:
+            pass
+
+        # Plotly fallback
+        mean_abs = np.mean(np.abs(shap_values), axis=0)
+        sorted_idx = np.argsort(mean_abs)
+        feat_names = list(X.columns)
+
+        fig = go.Figure(
+            go.Bar(
+                x=[mean_abs[i] for i in sorted_idx],
+                y=[feat_names[i] for i in sorted_idx],
+                orientation="h",
+                marker_color="#ef4444",
+            )
+        )
+        fig.update_layout(
+            title="Global Feature Impact on Accident Risk (Mean |SHAP|)",
+            xaxis_title="Mean |SHAP Value|",
+            yaxis_title="Infrastructure Feature",
+            template="plotly_dark",
+        )
+        if fig_path.suffix == ".html":
+            fig.write_html(str(fig_path))
+        else:
+            fig.write_image(str(fig_path))
+        logger.info(f"Saved SHAP summary plot via Plotly to {fig_path}")
+
     except Exception as exc:
         logger.error(f"Failed to generate SHAP summary plot: {exc}")
         raise

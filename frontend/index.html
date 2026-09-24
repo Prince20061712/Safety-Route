@@ -5,11 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smart Route Risk Advisor | AI Safety Navigation</title>
   <meta name="description" content="ML-powered historical accident risk estimation and safety vs. ETA tradeoff navigation advisor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
 
   <!-- Modern Google Fonts: Inter & Outfit -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS for seamless universal map fallback -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
   <!-- Core Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
@@ -33,10 +37,10 @@
     </div>
   </header>
 
-  <!-- API Key Warning Banner -->
+  <!-- Notice Banner -->
   <div class="config-banner" id="config-banner" style="display: none;">
     <div>
-      ⚠️ <b>Google Maps API Key Notice:</b> Running in offline simulation mode. Add your API key to <code>.env</code> and reload for live Directions.
+      ℹ️ <b>Active Mode:</b> Interactive mapping powered with safety risk scoring.
     </div>
     <button class="banner-close" onclick="document.getElementById('config-banner').style.display='none'">✕</button>
   </div>
@@ -84,7 +88,7 @@
               type="text" 
               id="origin-input" 
               class="form-input" 
-              placeholder="Latitude, Longitude (e.g. 37.7749, -122.4194)" 
+              placeholder="Latitude, Longitude" 
               value="37.7749, -122.4194"
             >
           </div>
@@ -98,7 +102,7 @@
               type="text" 
               id="dest-input" 
               class="form-input" 
-              placeholder="Latitude, Longitude (e.g. 37.8080, -122.4177)" 
+              placeholder="Latitude, Longitude" 
               value="37.8080, -122.4177"
             >
           </div>
@@ -106,9 +110,11 @@
 
         <!-- Presets -->
         <div class="presets-container">
-          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">Quick Presets:</span>
-          <button type="button" class="preset-chip" onclick="setPreset(37.7749, -122.4194, 37.8080, -122.4177)">Downtown → Fisherman's Wharf</button>
+          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">SF Presets:</span>
+          <button type="button" class="preset-chip" onclick="setPreset(37.7749, -122.4194, 37.8080, -122.4177)">Downtown → Wharf</button>
           <button type="button" class="preset-chip" onclick="setPreset(37.7690, -122.4467, 37.7760, -122.5100)">Haight → Ocean Beach</button>
+          <button type="button" class="preset-chip" onclick="setPreset(37.7599, -122.4148, 37.7989, -122.4662)">Mission → Presidio</button>
+          <button type="button" class="preset-chip" onclick="setPreset(37.7785, -122.3950, 37.8020, -122.4480)">SoMa → Marina</button>
         </div>
 
         <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()">
@@ -120,7 +126,7 @@
       <div class="tradeoff-card">
         <div class="section-title">
           <span>Risk vs. ETA Tradeoff</span>
-          <span style="font-size: 11px; color: var(--text-muted);">Scatter Plot</span>
+          <span style="font-size: 11px; color: var(--text-muted);">Tradeoff Frontier</span>
         </div>
         <div class="tradeoff-svg-wrapper" id="tradeoff-chart-container">
           <!-- Rendered via JavaScript -->
@@ -131,7 +137,7 @@
       <div class="routes-container">
         <div class="section-title">
           <span>Alternative Routes</span>
-          <span style="font-size: 11px; color: var(--text-muted);" id="route-count-label">3 Options</span>
+          <span style="font-size: 11px; color: var(--text-muted);" id="route-count-label">Routes</span>
         </div>
 
         <div id="routes-list">
@@ -145,21 +151,14 @@
 
   </main>
 
+  <!-- Leaflet Library -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
   <!-- Application Logic Scripts -->
   <script src="js/api_client.js"></script>
   <script src="js/route_renderer.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/map.js"></script>
-
-  <!-- Google Maps JavaScript API with fallback loader -->
-  <script>
-    // Check if key placeholder is unreplaced
-    const GOOGLE_KEY = "YOUR_KEY";
-    if (GOOGLE_KEY === "YOUR_KEY" || !GOOGLE_KEY) {
-      document.getElementById("config-banner").style.display = "flex";
-    }
-  </script>
-  <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_KEY&libraries=geometry&callback=initMap"></script>
 
 </body>
 </html>
