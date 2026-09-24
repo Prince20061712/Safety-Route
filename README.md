@@ -1,136 +1,167 @@
-# 🚗 SafeRoute AI — Accident Risk Prediction System
+# Smart Route Risk Advisor
 
-SafeRoute AI is an end-to-end Machine Learning web application designed to evaluate road segment hazards and predict accident risk tiers (**LOW**, **MEDIUM**, **HIGH**) based on atmospheric conditions, traffic density, roadway geometry, and historical accident records.
-
----
-
-## 👥 4-Member Team Architecture
-
-| Member | Role | Key Deliverables |
-| :--- | :--- | :--- |
-| **👤 Person 1** | Data Engineer / EDA | Cleaned dataset (`data/processed/cleaned_dataset.csv`), Preprocessing notebook, EDA visualizations (`graphs/`), `docs/dataset.md` |
-| **👤 Person 2** | ML Engineer | Model training notebook, 5 algorithms evaluation & comparison (`models/model_comparison.csv`), exported pipeline (`models/model_pipeline.pkl`), `docs/model.md` |
-| **👤 Person 3** | Backend Engineer | Flask REST API (`backend/app.py`), `POST /predict`, `GET /health`, feature validation, `docs/api.md` |
-| **👤 Person 4** | Frontend Engineer | Web application (`frontend/`), interactive risk assessment form, preset loaders, dynamic results visualization |
+A 5th-semester AIML mini project that evaluates Google Maps driving routes between two points, computes a historical accident-risk score for each alternative route using machine learning, and visualizes the safety-vs-ETA tradeoff.
 
 ---
 
-## 🗂️ Project Repository Structure
+## Overview
 
-```text
-SafeRoute-AI/
-├── README.md                           # Main documentation & quickstart
-├── .gitignore                          # Standard ignore rules
-├── requirements.txt                    # Root Python dependencies
-│
-├── docs/                               # System Documentation
-│   ├── architecture.md                 # Full system architecture & Mermaid diagrams
-│   ├── dataset.md                      # Data sourcing, schema & target derivation
-│   ├── model.md                        # ML experimentation & evaluation metrics
-│   └── api.md                          # REST API specification
-│
-├── data/                               # Data Directory
-│   ├── raw/                            # Immutable raw dataset (data/raw/dataset.csv)
-│   ├── processed/                      # Cleaned dataset (data/processed/cleaned_dataset.csv)
-│   └── README.md
-│
-├── notebooks/                          # Jupyter Notebooks
-│   ├── 01_data_collection.ipynb        # Data retrieval & exploration
-│   ├── 02_preprocessing.ipynb          # Cleaning, missing values, duplicates, target logic
-│   ├── 03_eda.ipynb                    # EDA distributions & correlation plots
-│   └── 04_model_training.ipynb         # 5 ML models training, comparison & export
-│
-├── src/                                # Reusable Core Code
-│   ├── features/
-│   │   └── feature_config.py           # Single source of truth Feature Contract & validator
-│   ├── data/
-│   │   └── preprocessing.py            # ColumnTransformer builder & cleaning helpers
-│   └── model/
-│       └── train.py                    # Standalone 5-model training & evaluation script
-│
-├── models/                             # Exported Pipeline Artifacts
-│   ├── model_pipeline.pkl              # Complete trained Scikit-Learn pipeline
-│   └── model_comparison.csv            # Quantitative metrics comparison table
-│
-├── graphs/                             # Visualizations & Metrics
-│   ├── histograms/
-│   ├── boxplots/
-│   ├── scatterplots/
-│   ├── categorical/
-│   └── confusion_matrix/
-│
-├── backend/                            # Flask API Service
-│   ├── app.py                          # REST API with /predict, /health, CORS
-│   ├── requirements.txt                # Backend dependencies
-│   └── README.md                       # Backend instructions & curl examples
-│
-├── frontend/                           # Web Client (HTML5, Vanilla CSS3, Modern JS)
-│   ├── index.html                      # Landing page
-│   ├── prediction.html                 # Interactive risk assessment form & results
-│   ├── about.html                      # System architecture & team structure
-│   ├── css/style.css                   # Glassmorphic dark theme design system
-│   └── js/script.js                    # Form validation, API client & animations
-│
-└── tests/                              # Unit & Integration Tests
-    ├── test_model.py                   # Tests for feature contract & pipeline integrity
-    └── test_api.py                     # Tests for API endpoints and edge cases
+Modern navigation services prioritize the fastest route based on travel time and real-time congestion. However, the fastest route is not necessarily the safest. **Smart Route Risk Advisor** bridges this gap by:
+1. Fetching alternative driving routes from the Google Maps Directions API.
+2. Discretizing route polylines into high-resolution spatial cells (Uber H3 hexagons, resolution 8).
+3. Predicting historical accident risk per cell using Poisson-objective Gradient Boosted Decision Trees (XGBoost) trained on spatial, road infrastructure, and environmental features.
+4. Aggregating cell-level risks into an intuitive route risk score combining distance-weighted mean, peak risk percentiles, and high-risk segment fractions.
+5. Providing a clear visual tradeoff between travel time and safety risk.
+
+---
+
+## Architecture
+
+```
++-----------------------------------------------------------------------------------+
+|                                  DATA PIPELINE                                    |
+|                                                                                   |
+|  [US Accidents Dataset (Kaggle)]            [OpenStreetMap Graph (OSMnx)]        |
+|                │                                           │                      |
+|                ▼                                           ▼                      |
+|    src/data/clean.py (Bbox filter,             src/features/osm_features.py       |
+|    temporal extract, deduplication)            (Road length, junctions, signals)  |
+|                │                                           │                      |
+|                └─────────────────────┬─────────────────────┘                      |
+|                                      ▼                                            |
+|                        src/features/build_features.py                             |
+|                        - H3 Hexagonal Grid (Res 8)                                |
+|                        - Spatial Join of Accidents & OSM Features                 |
+|                        - Temporal Encodings (sin/cos cyclics)                     |
+|                                      │                                            |
+|                                      ▼                                            |
+|                        data/processed/features.parquet                            |
++-----------------------------------------------------------------------------------+
+                                       │
+                                       ▼
++-----------------------------------------------------------------------------------+
+|                                  MODEL PIPELINE                                   |
+|                                                                                   |
+|    src/models/train_xgboost.py (Spatial Block GroupKFold, Poisson objective)      |
+|    src/models/explain_shap.py  (SHAP feature importance & cell explanations)      |
+|    src/models/predict.py       (Percentile-ranked Risk Lookup Table)              |
+|                                      │                                            |
+|                                      ▼                                            |
+|                     models_store/risk_lookup_table.parquet                        |
++-----------------------------------------------------------------------------------+
+                                       │
+                                       ▼
++-----------------------------------------------------------------------------------+
+|                                ROUTING & INFERENCE                                |
+|                                                                                   |
+|    Google Maps Directions API ──► src/routing/directions.py                       |
+|                                         │                                         |
+|                                         ▼                                         |
+|                              src/routing/polyline.py (Haversine Resampling)       |
+|                                         │                                         |
+|                                         ▼                                         |
+|                              src/routing/risk_aggregator.py                       |
+|                              (Weighted Mean + Peak 95th + High-Risk Frac)         |
+|                                         │                                         |
+|                                         ▼                                         |
+|                              src/routing/route_ranker.py                          |
+|                              (Blended Safety & ETA Recommendation)                |
++-----------------------------------------------------------------------------------+
+                                       │
+                                       ▼
++-----------------------------------------------------------------------------------+
+|                                  USER INTERFACE                                   |
+|                                                                                   |
+|    FastAPI Backend (api/main.py) ──► Interactive Web App (frontend/)              |
+|    - GET /health                     - Google Maps JS + Colored Risk Polylines    |
+|    - POST /routes                    - Risk vs ETA Tradeoff Comparison Cards      |
+|    - GET /risk/cell/{h3_id}          - "Why?" Risk Explanation Details            |
++-----------------------------------------------------------------------------------+
 ```
 
 ---
 
-## ⚡ Quick Start Guide
+## Setup
 
-### 1. Clone & Set Up Environment
+### 1. Prerequisites
+- Python 3.9+
+- Kaggle Account & API Key (for dataset download)
+- Google Maps Platform API Key (Directions API & Maps JavaScript API)
+
+### 2. Environment Configuration
+Copy `.env.example` to `.env` and fill in your API credentials:
 ```bash
-git clone <repository-url>
-cd SafeRoute-AI
+cp .env.example .env
+```
 
-# Create and activate virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+Edit `.env`:
+```env
+GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
+OPENWEATHER_API_KEY=your_openweather_api_key_here
+KAGGLE_USERNAME=your_kaggle_username
+KAGGLE_KEY=your_kaggle_key
+```
 
-# Install dependencies
+### 3. Installation
+Install the dependencies and editable package:
+```bash
+make install
+```
+Or manually:
+```bash
 pip install -r requirements.txt
-```
-
-### 2. Train & Benchmark ML Models
-To run the automated training harness that trains and compares **Logistic Regression, Decision Tree, Random Forest, KNN, and SVM**, and exports the best pipeline:
-```bash
-python src/model/train.py
-```
-
-### 3. Launch Flask Backend API
-```bash
-python backend/app.py
-```
-Backend will be live at `http://127.0.0.1:5000`.
-
-### 4. Launch Frontend
-Open `frontend/index.html` or `frontend/prediction.html` in any web browser, or serve it via:
-```bash
-cd frontend && python -m http.server 3000
-```
-Then visit `http://localhost:3000`.
-
-### 5. Run Automated Tests
-```bash
-pytest tests/
+pip install -e .
 ```
 
 ---
 
-## 🛡️ The Golden Feature Contract
+## Usage
 
-All 4 members must strictly align with the schema defined in [`src/features/feature_config.py`](src/features/feature_config.py):
+### 1. Run Data & Model Pipeline
+```bash
+make pipeline
+```
+This executes:
+- Data cleaning and preprocessing (`src.data.clean`)
+- H3 spatial grid & feature engineering (`src.features.build_features`)
+- XGBoost risk model training with Spatial Block CV (`src.models.train_xgboost`)
+- Risk score lookup table generation (`src.models.predict`)
 
-- **Numeric Features**: `lanes`, `speed_limit`, `visibility`, `rainfall`, `previous_accidents`
-- **Categorical Features**: `road_type`, `traffic_density`, `weather`, `time_of_day`, `day_of_week`, `road_condition`, `lighting_condition`
-- **Target Variable**: `risk` (`LOW`, `MEDIUM`, `HIGH`)
+### 2. Start API Server
+```bash
+make api
+```
+Access interactive OpenAPI documentation at [http://localhost:8000/docs](http://localhost:8000/docs).
+
+### 3. Open Frontend
+Serve the `frontend/` directory using any static web server (e.g. VS Code Live Server or python http.server):
+```bash
+python -m http.server 5500 --directory frontend
+```
+Navigate to [http://localhost:5500](http://localhost:5500).
+
+### 4. Running Tests
+```bash
+make test
+```
 
 ---
 
-## 📖 Detailed Documentation
-- [System Architecture](docs/architecture.md)
-- [Dataset Specification & Methodology](docs/dataset.md)
-- [Machine Learning Model Specs](docs/model.md)
-- [REST API Reference](docs/api.md)
+## Datasets
+
+- **US Accidents (2016 - 2023)**: Countrywide car accident dataset collected from multiple APIs providing streaming traffic data. Includes location coordinates, severity, timestamp, and road/weather attributes.
+- **OpenStreetMap (OSMnx)**: Road network graph extracts providing physical street geometry, junction counts, traffic signals, and highway classifications.
+
+---
+
+## Ethics & Fairness
+
+- **Reporting Bias**: Traffic accident records exhibit systematic biases based on commercial sensor density and municipal reporting infrastructure. Low-income or rural areas may have lower recorded counts due to underreporting rather than true safety.
+- **Demographic & Algorithmic Fairness**: We evaluate demographic parity and equal opportunity metrics against census socioeconomic indicators.
+- **Human-in-the-Loop Advisory**: Risk scores are informational aids for driver awareness and route planning, not guarantees of absolute hazard or safety.
+
+---
+
+## Team
+
+- AIML Mini Project Team (5th Semester)

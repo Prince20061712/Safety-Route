@@ -1,9 +1,8 @@
-# SafeRoute AI — Data Directory
+# Data Directory Structure
 
-This directory stores raw and processed accident datasets.
+This directory follows standard data engineering conventions for reproducible machine learning workflows:
 
-## Subdirectories:
-- `raw/`: **Immutable** original source dataset files (`dataset.csv`). Never edit files in this folder directly.
-- `processed/`: Cleaned, validated, and target-labeled datasets (`cleaned_dataset.csv`) produced by Person 1.
-
-Refer to `docs/dataset.md` for full schema and cleaning rules.
+- **`raw/`**: Original, immutable raw data dumps (e.g. `US_Accidents_March23.csv` from Kaggle, OSM road network GraphML files). Files here should never be edited directly.
+- **`interim/`**: Intermediate transformed data that has undergone initial cleaning, null handling, deduplication, and bounding box filtering (e.g., `accidents_cleaned.parquet`).
+- **`processed/`**: Final canonical datasets ready for feature engineering, training, and analysis (e.g., `features.parquet`, `h3_grid.geojson`).
+- **`external/`**: Auxiliary external data sources such as demographic, census, or socioeconomic data used for bias and fairness audits.

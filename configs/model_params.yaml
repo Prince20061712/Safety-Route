@@ -1,0 +1,17 @@
+xgboost:
+  objective: "count:poisson"
+  n_estimators: 500
+  max_depth: 6
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  random_state: 42
+
+lstm:
+  input_dim: 12
+  hidden_dim: 64
+  num_layers: 2
+  output_dim: 1
+  learning_rate: 0.001
+  batch_size: 64
+  epochs: 20

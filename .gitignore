@@ -1,12 +1,13 @@
-# Byte-compiled / optimized / DLL files
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-
-# C extensions
 *.so
-
-# Distribution / packaging
 .Python
 build/
 develop-eggs/
@@ -26,56 +27,43 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-cover/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*/.ipynb_checkpoints/*
-
-# IPython
-.ipython/
-profile_default/
-ipython_config.py
-
-# Environments
-.env
-.venv
-env/
+# Virtual environments
+.venv/
 venv/
 ENV/
-env.bak/
-venv.bak/
+env/
 
-# IDE files
-.vscode/
+# Model and Data artifacts
+*.pkl
+*.pt
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+models_store/*.parquet
+models_store/*.pkl
+models_store/*.pt
+!models_store/.gitkeep
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Pytest / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+reports/*.log
+
+# IDE / OS
+.DS_Store
 .idea/
+.vscode/
 *.swp
 *.swo
-.DS_Store
-
-# Data files (keep raw dataset out of git if large, or track small version)
-# data/raw/*.csv
-
-# Models (ignore large checkpoints if needed, keep final pipeline)
-# models/*.bin
