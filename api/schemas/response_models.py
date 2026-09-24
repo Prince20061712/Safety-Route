@@ -1,0 +1,53 @@
+"""Pydantic response validation schemas for Smart Route Risk Advisor API."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+
+class HealthResponse(BaseModel):
+    """API health status and model metadata schema."""
+
+    status: str = Field(..., description="Server status indicator ('ok' or 'degraded').")
+    model_version: str = Field(..., description="Trained model artifact identifier.")
+    lookup_rows: int = Field(..., description="Number of precomputed spatial cells in memory.")
+
+
+class RouteItem(BaseModel):
+    """Evaluated alternative route entity with travel and safety risk metrics."""
+
+    route_index: int = Field(..., description="Zero-indexed route alternative identifier.")
+    summary: str = Field(..., description="Human-readable corridor highway summary.")
+    polyline: str = Field(..., description="Encoded route overview polyline string.")
+    eta_sec: int = Field(..., description="Estimated travel time duration in seconds.")
+    distance_m: int = Field(..., description="Total route distance in meters.")
+    risk_score: float = Field(..., description="Normalized composite safety risk score [0.0 = Safest, 1.0 = Highest Hazard].")
+    risk_level: str = Field(..., description="Categorical risk classification: 'low', 'medium', or 'high'.")
+    blended_score: Optional[float] = Field(None, description="Blended score incorporating risk and travel time penalty.")
+    is_recommended: bool = Field(False, description="Flag indicating if this route is top-recommended.")
+    recommendation_text: Optional[str] = Field(None, description="Natural language recommendation string.")
+    reason: str = Field(..., description="Natural language explanation of primary route safety factors.")
+    per_point_risk: List[float] = Field(..., description="Sequential risk scores for each resampled point on polyline.")
+    highest_risk_point: Optional[Dict[str, Any]] = Field(None, description="Geographic location and risk score of the highest hazard point.")
+
+
+class RouteResponse(BaseModel):
+    """Response payload containing list of evaluated and ranked route options."""
+
+    routes: List[RouteItem] = Field(..., description="List of ranked route alternatives.")
+
+
+class CellRiskResponse(BaseModel):
+    """Detailed spatial cell safety risk and SHAP attribution payload."""
+
+    h3_id: str = Field(..., description="H3 discrete spatial hexagonal cell index.")
+    risk_score: float = Field(..., description="Percentile-normalized accident risk score [0, 1].")
+    top_shap_features: Dict[str, float] = Field(
+        ..., description="Top contributing road infrastructure factors from SHAP analysis."
+    )
