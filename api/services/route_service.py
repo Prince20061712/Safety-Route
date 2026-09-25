@@ -37,31 +37,26 @@ class RouteService:
         origin: Dict[str, float],
         destination: Dict[str, float],
         custom_weights: Optional[Dict[str, float]] = None,
+        travel_mode: str = "driving",
     ) -> List[Dict[str, Any]]:
-        """Evaluate driving routes between origin and destination with safety risk scores.
-
-        Execution steps:
-        1. Fetch alternative routes from Google Maps Directions API.
-        2. Decode overview polylines into sequences of geographic coordinates.
-        3. Equidistantly resample vertices (100m intervals) for uniform spatial density.
-        4. Apply composite risk aggregation (mean, 95th peak, high-risk fraction).
-        5. Rank alternative routes using blended safety and travel time penalties.
+        """Evaluate routes between origin and destination with safety risk scores.
 
         Args:
             origin: Origin coordinate dictionary {'lat': float, 'lng': float}.
             destination: Destination coordinate dictionary {'lat': float, 'lng': float}.
             custom_weights: Optional weights for risk aggregation.
+            travel_mode: Google Maps travel mode string (driving/two_wheeler/walking/bicycling).
 
         Returns:
             List of ranked route dictionaries adhering to RouteItem schema.
         """
         logger.info(
-            f"Evaluating safety routes from ({origin['lat']}, {origin['lng']}) "
+            f"Evaluating safety routes [{travel_mode}] from ({origin['lat']}, {origin['lng']}) "
             f"to ({destination['lat']}, {destination['lng']})..."
         )
 
         # 1. Fetch routes from Google Maps API
-        raw_routes = get_routes(origin=origin, destination=destination)
+        raw_routes = get_routes(origin=origin, destination=destination, travel_mode=travel_mode)
         if not raw_routes:
             logger.warning("No routes returned by Directions API.")
             return []

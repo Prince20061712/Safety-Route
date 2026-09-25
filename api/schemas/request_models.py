@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict, Literal, Optional
 
 from pydantic import BaseModel, Field
 
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+# Supported Google Maps travel modes
+TravelMode = Literal["driving", "two_wheeler", "transit", "walking", "bicycling"]
 
 
 class Coordinate(BaseModel):
@@ -45,4 +48,8 @@ class RouteRequest(BaseModel):
         default=None,
         description="Optional custom weights dictionary for (weight_mean, weight_peak, weight_fraction).",
         examples=[{"weight_mean": 0.5, "weight_peak": 0.3, "weight_fraction": 0.2}],
+    )
+    travel_mode: TravelMode = Field(
+        default="driving",
+        description="Travel mode: driving, two_wheeler, walking, or bicycling.",
     )

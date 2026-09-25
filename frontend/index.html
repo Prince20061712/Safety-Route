@@ -3,166 +3,296 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SafeRoute — Historical Accident Risk Navigator | Mumbai</title>
-  <meta name="description" content="ML-powered historical accident risk estimation for Mumbai Metropolitan Region. Analyze driving routes based on spatial collision data and road infrastructure.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
+  <title>SafeRoute — Mumbai Accident Risk</title>
+  <meta name="description" content="ML-powered historical accident risk estimation for Mumbai Metropolitan Region.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ff4757'><path d='M12 2L3 7v10l9 5 9-5V7L12 2z'/></svg>">
 
-  <!-- Modern Google Fonts: Inter & Outfit -->
+  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 
-  <!-- Core Stylesheet -->
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=4.2">
 </head>
 <body>
 
-  <!-- Top Navigation Bar -->
+  <!-- Header -->
   <header class="app-header">
     <div class="brand-wrapper">
-      <div class="brand-icon">🛡️</div>
-      <div>
-        <h1 class="brand-title" style="font-size: 18px; margin: 0;">SafeRoute</h1>
-      </div>
+      <div class="brand-led" title="System active"></div>
+      <!-- Shield icon -->
+      <svg class="brand-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      </svg>
+      <h1 class="brand-title">SafeRoute</h1>
       <span class="brand-tag" id="region-badge">Mumbai MMR</span>
     </div>
 
     <div class="header-status">
-      <div class="status-badge" id="backend-status">
-        <span class="status-dot"></span> Checking API...
+      <div class="status-badge" id="backend-status" title="API connection status">
+        <span class="status-dot"></span>
+        <span id="backend-status-text">Checking…</span>
       </div>
     </div>
   </header>
 
-  <!-- Notice Banner -->
-  <div class="config-banner" id="config-banner" style="display: none;">
-    <div>
-      ℹ️ <b>Active Mode:</b> Interactive mapping powered with historical accident risk scoring.
-    </div>
-    <button class="banner-close" onclick="document.getElementById('config-banner').style.display='none'">✕</button>
-  </div>
-
-  <!-- Disclaimer Banner -->
+  <!-- Disclaimer -->
   <div class="disclaimer-banner" id="disclaimer-banner">
-    <div>
-      ⚖️ <b>Disclaimer:</b> Risk scores are <em>historical estimates</em> based on past accident data and road features.
-      They are <b>not real-time safety predictions</b> and do <b>not guarantee</b> route safety.
-      Always exercise standard driving caution.
+    <div class="disclaimer-inner">
+      <!-- Info icon -->
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span>Historical estimates only — not real-time. Always drive with caution.</span>
     </div>
-    <button class="banner-close" onclick="document.getElementById('disclaimer-banner').style.display='none'">✕</button>
+    <button class="banner-close" title="Dismiss" onclick="document.getElementById('disclaimer-banner').style.display='none'">
+      <!-- X icon -->
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
   </div>
 
-  <!-- Main Dual-Pane Application Container -->
+  <!-- Config Banner (hidden by default) -->
+  <div class="config-banner" id="config-banner" style="display:none;">
+    <span>Risk scoring active.</span>
+    <button class="banner-close" title="Dismiss" onclick="document.getElementById('config-banner').style.display='none'">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
   <main class="app-container">
-    
-    <!-- Left Map Pane (70%) -->
-    <section class="map-section" aria-label="Interactive Map Container">
+
+    <!-- Map -->
+    <section class="map-section" aria-label="Map">
       <div id="map"></div>
 
-      <!-- Floating Map Legend -->
-      <div class="map-floating-legend">
-        <div class="legend-title">Historical Accident Risk</div>
+      <!-- Legend -->
+      <div class="map-floating-legend" title="Route risk colour key">
+        <div class="legend-title">Risk Level</div>
         <div class="legend-items">
-          <div class="legend-item">
-            <span class="legend-color-box legend-low"></span>
-            <span>Low (&lt; 0.35)</span>
+          <div class="legend-item" title="Low risk (score < 0.35)">
+            <span class="legend-color-box legend-low"></span><span>Low</span>
           </div>
-          <div class="legend-item">
-            <span class="legend-color-box legend-med"></span>
-            <span>Medium</span>
+          <div class="legend-item" title="Medium risk (0.35 – 0.65)">
+            <span class="legend-color-box legend-med"></span><span>Med</span>
           </div>
-          <div class="legend-item">
-            <span class="legend-color-box legend-high"></span>
-            <span>High (&ge; 0.65)</span>
+          <div class="legend-item" title="High risk (score ≥ 0.65)">
+            <span class="legend-color-box legend-high"></span><span>High</span>
           </div>
-          <div class="legend-item">
-            <span class="legend-color-box legend-unknown"></span>
-            <span>No Data</span>
+          <div class="legend-item" title="No historical data">
+            <span class="legend-color-box legend-unknown"></span><span>—</span>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Right Control & Tradeoff Sidebar (30%) -->
-    <aside class="sidebar-panel" aria-label="Route Planning Control Panel">
-      
-      <!-- Input Controls Card -->
+    <!-- Sidebar -->
+    <aside class="sidebar-panel" aria-label="Control Panel">
+
+      <!-- Input Card -->
       <div class="input-card">
-        <div class="form-group">
-          <label class="form-label" for="origin-input">
-            <span>Departure Origin</span>
-            <button type="button" class="btn-locate" onclick="useCurrentLocation()">📍 Use my location</button>
-          </label>
-          <div class="input-wrapper">
-            <span class="input-icon">🟢</span>
-            <input 
-              type="text" 
-              id="origin-input" 
-              class="form-input" 
-              placeholder="e.g. Bandra West, Mumbai or CST Station" 
-              value="Bandra West, Mumbai"
-            >
+
+        <!-- Vehicle Mode Selector Bar (Google Maps style) -->
+        <div class="travel-modes-bar" role="tablist" aria-label="Travel Modes">
+          <div class="travel-modes-list">
+            <button type="button" class="mode-tab" data-mode="best" role="tab" aria-selected="false" title="Best: Safest route with optimal travel time" onclick="selectTravelMode('best')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"/>
+                  <path d="M15 12H3"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-best">Best</span>
+            </button>
+
+            <button type="button" class="mode-tab active" data-mode="driving" role="tab" aria-selected="true" title="Driving: Car navigation & accident risk" onclick="selectTravelMode('driving')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H8c-.7 0-1.3.3-1.8.7C5.3 8.6 4 10 4 10s-2.7.6-4.5 1.1C.7 11.3 0 12.1 0 13v3c0 .6.4 1 1 1h2"/>
+                  <circle cx="7" cy="17" r="2"/>
+                  <path d="M9 17h6"/>
+                  <circle cx="17" cy="17" r="2"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-driving">—</span>
+            </button>
+
+            <button type="button" class="mode-tab" data-mode="two_wheeler" role="tab" aria-selected="false" title="Two-Wheeler: Motorcycle route & congestion bypass" onclick="selectTravelMode('two_wheeler')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="5.5" cy="17.5" r="3.5"/>
+                  <circle cx="18.5" cy="17.5" r="3.5"/>
+                  <path d="M15 6h-3l-2.5 5.5H5.5"/>
+                  <path d="M12 17.5V14l4-3.5h3.5"/>
+                  <circle cx="15.5" cy="5.5" r="1.5" fill="currentColor"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-two_wheeler">—</span>
+            </button>
+
+            <button type="button" class="mode-tab" data-mode="transit" role="tab" aria-selected="false" title="Public Transit: Train / Metro / Bus estimate" onclick="selectTravelMode('transit')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="3" width="16" height="15" rx="2"/>
+                  <line x1="4" y1="11" x2="20" y2="11"/>
+                  <circle cx="8" cy="15" r="1" fill="currentColor"/>
+                  <circle cx="16" cy="15" r="1" fill="currentColor"/>
+                  <path d="M7 21l2-3"/>
+                  <path d="M17 21l-2-3"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-transit">—</span>
+            </button>
+
+            <button type="button" class="mode-tab" data-mode="walking" role="tab" aria-selected="false" title="Walking: Pedestrian path & foot safety" onclick="selectTravelMode('walking')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="13" cy="4" r="2"/>
+                  <path d="M7 21l3-7 2 3v5"/>
+                  <path d="M14 13l2-2 3 3"/>
+                  <path d="M10 9l2-2 3 2-2 5"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-walking">—</span>
+            </button>
+
+            <button type="button" class="mode-tab" data-mode="bicycling" role="tab" aria-selected="false" title="Cycling: Bicycle route timing" onclick="selectTravelMode('bicycling')">
+              <span class="mode-icon-wrapper">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="5.5" cy="17.5" r="3.5"/>
+                  <circle cx="18.5" cy="17.5" r="3.5"/>
+                  <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5L9.5 11l4-2.5 2 3.5h3"/>
+                  <path d="M12 17.5L8.5 11H5"/>
+                </svg>
+              </span>
+              <span class="mode-label" id="eta-bicycling">—</span>
+            </button>
+
+            <button type="button" class="mode-tab-close" title="Clear destination & origin" onclick="clearInputs()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="mode-indicator-track">
+            <div class="mode-indicator-bar" id="mode-indicator-bar"></div>
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="dest-input">Target Destination</label>
-          <div class="input-wrapper">
-            <span class="input-icon">🏁</span>
-            <input 
-              type="text" 
-              id="dest-input" 
-              class="form-input" 
-              placeholder="e.g. Juhu Beach, Mumbai or Andheri Station" 
-              value="Juhu Beach, Mumbai"
-            >
+        <!-- Google Maps style Inputs + Route Dots + Swap -->
+        <div class="route-inputs-container">
+          <div class="route-dots-guide" aria-hidden="true">
+            <div class="dot-origin" title="Starting point"></div>
+            <div class="dot-connector">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="dot-dest" title="Destination">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--accent)" stroke="none">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+              </svg>
+            </div>
           </div>
+
+          <div class="route-fields">
+            <div class="input-row autocomplete-container">
+              <input type="text" id="origin-input" class="form-input"
+                placeholder="Starting location"
+                value="Bandra West, Mumbai"
+                autocomplete="off"
+                title="Enter departure location">
+              <button type="button" class="btn-locate-inline" onclick="useCurrentLocation()" title="Use current GPS location">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+                  <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+                </svg>
+              </button>
+              <div class="places-dropdown" id="origin-suggestions" style="display:none;" role="listbox"></div>
+            </div>
+
+            <div class="input-row autocomplete-container">
+              <input type="text" id="dest-input" class="form-input"
+                placeholder="Destination (school, college, mall, landmark...)"
+                value="Juhu Beach, Mumbai"
+                autocomplete="off"
+                title="Enter destination location">
+              <div class="places-dropdown" id="dest-suggestions" style="display:none;" role="listbox"></div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="btn-swap-circular"
+            id="btn-swap"
+            title="Reverse starting point and destination"
+            onclick="swapLocations()"
+            aria-label="Reverse starting point and destination"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="7" y1="4" x2="7" y2="20"/>
+              <polyline points="3 8 7 4 11 8"/>
+              <line x1="17" y1="20" x2="17" y2="4"/>
+              <polyline points="13 16 17 20 21 16"/>
+            </svg>
+          </button>
         </div>
 
-        <!-- Mumbai City Presets -->
+
+        <!-- Route Presets -->
         <div class="presets-container">
-          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">Route Presets:</span>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Bandra West, Mumbai', 'Juhu Beach, Mumbai')">🇮🇳 Bandra → Juhu</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('CST Station, Mumbai', 'Dadar Station, Mumbai')">🚉 CST → Dadar</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Andheri Station, Mumbai', 'Borivali Station, Mumbai')">🚃 Andheri → Borivali</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Gateway of India, Mumbai', 'Worli Sea Link, Mumbai')">🌊 Gateway → Worli</button>
+          <button type="button" class="preset-chip" title="Bandra West → Juhu Beach"
+            onclick="setPresetAddress('Bandra West, Mumbai','Juhu Beach, Mumbai')">Bandra → Juhu</button>
+          <button type="button" class="preset-chip" title="CST → Dadar Station"
+            onclick="setPresetAddress('CST Station, Mumbai','Dadar Station, Mumbai')">CST → Dadar</button>
+          <button type="button" class="preset-chip" title="Andheri → Borivali Station"
+            onclick="setPresetAddress('Andheri Station, Mumbai','Borivali Station, Mumbai')">Andheri → Borivali</button>
+          <button type="button" class="preset-chip" title="Gateway of India → Worli Sea Link"
+            onclick="setPresetAddress('Gateway of India, Mumbai','Worli Sea Link, Mumbai')">Gateway → Worli</button>
         </div>
 
-        <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()">
-          ⚡ Analyze Historical Risk
+        <!-- Analyze button -->
+        <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()" title="Score historical accident risk on each route">
+          <!-- Zap icon -->
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          Analyze Risk
         </button>
       </div>
 
-      <!-- Tradeoff Visualizer Card -->
+      <!-- Tradeoff Chart -->
       <div class="tradeoff-card">
         <div class="section-title">
-          <span>Risk vs. ETA Tradeoff</span>
-          <span style="font-size: 11px; color: var(--text-muted);">Tradeoff Frontier</span>
+          <span>Risk vs. ETA</span>
+          <!-- Chart icon -->
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" title="Tradeoff scatter plot" aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+          </svg>
         </div>
-        <div class="tradeoff-svg-wrapper" id="tradeoff-chart-container">
-          <!-- Rendered via JavaScript -->
-        </div>
+        <div class="tradeoff-svg-wrapper" id="tradeoff-chart-container" title="Each dot = one route. Lower-left = faster & safer"></div>
       </div>
 
-      <!-- Route Alternative Results -->
+      <!-- Routes List -->
       <div class="routes-container">
         <div class="section-title">
-          <span>Alternative Routes</span>
-          <span style="font-size: 11px; color: var(--text-muted);" id="route-count-label">Routes</span>
+          <span>Routes</span>
+          <span id="route-count-label" style="font-size:9px;color:var(--text-muted);"></span>
         </div>
-
         <div id="routes-list">
           <div class="state-container">
-            <p>Click "Analyze Historical Risk" to evaluate alternative corridors.</p>
+            <p>Press <strong>Analyze Risk</strong> to begin.</p>
           </div>
         </div>
       </div>
 
     </aside>
-
   </main>
 
-  <!-- Safe Global Google Maps Callback Handler -->
+  <!-- Google Maps callback shim -->
   <script>
     window.initGoogleMap = function() {
       if (typeof window.startGoogleMap === "function") {
@@ -173,13 +303,13 @@
     };
   </script>
 
-  <!-- Application Logic Scripts (v=3.1 Cache Busting) -->
-  <script src="js/api_client.js?v=3.1"></script>
-  <script src="js/route_renderer.js?v=3.1"></script>
-  <script src="js/ui.js?v=3.1"></script>
-  <script src="js/map.js?v=3.1"></script>
+  <!-- App scripts (v=4.5) -->
+  <script src="js/api_client.js?v=4.5"></script>
+  <script src="js/route_renderer.js?v=4.5"></script>
+  <script src="js/ui.js?v=4.5"></script>
+  <script src="js/map.js?v=4.5"></script>
 
-  <!-- Google Maps JavaScript API SDK -->
+  <!-- Google Maps SDK -->
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpgvr7co82pYYNVAKVdSshrcLKYcn9syI&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>
 </body>
 </html>

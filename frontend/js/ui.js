@@ -18,7 +18,7 @@ const UI = {
     if (!routes || routes.length === 0) {
       container.innerHTML = `
         <div class="state-container">
-          <p>No driving routes found. Please check coordinates and try again.</p>
+          <p>No routes found.</p>
         </div>
       `;
       return;
@@ -40,43 +40,44 @@ const UI = {
       card.className = `route-card ${isRecommended ? "recommended" : ""} ${idx === 0 ? "selected" : ""} ${isUnknown ? "data-insufficient" : ""}`;
       card.dataset.index = route.route_index;
 
+      // SVG icon helpers
+      const iconClock = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+      const iconPin   = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+      const iconData  = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>`;
+      const iconWarn  = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+      const iconInfo  = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      const iconChev  = `<svg class="toggle-arrow" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+
       card.innerHTML = `
-        ${isRecommended ? `<span class="badge-recommended">★ Best Tradeoff</span>` : ""}
-        
+        ${isRecommended ? `<span class="badge-recommended">Best Tradeoff</span>` : ""}
+
         <div class="route-header">
           <div class="route-summary">${route.summary}</div>
         </div>
 
         <div class="route-meta">
-          <div class="meta-item">⏱ <span class="meta-value">${durationMin} min</span></div>
-          <div class="meta-item">📍 <span class="meta-value">${distanceKm} km</span></div>
-          <div class="meta-item data-coverage-item" title="Percentage of route with historical accident data">
-            📊 <span class="meta-value">${dataCoverage}% data</span>
-          </div>
+          <div class="meta-item" title="Estimated travel time">${iconClock}<span class="meta-value">${durationMin} min</span></div>
+          <div class="meta-item" title="Route distance">${iconPin}<span class="meta-value">${distanceKm} km</span></div>
+          <div class="meta-item data-coverage-item" title="Historical data coverage">${iconData}<span class="meta-value">${dataCoverage}%</span></div>
         </div>
 
         <div class="risk-badge-wrapper">
-          <span class="risk-level-tag tag-${riskLevel}">${riskLevel.toUpperCase()} ${isUnknown ? "" : "RISK"}</span>
-          ${!isUnknown ? `<span class="risk-score-display">${riskScorePct} <span style="font-size: 11px; color: var(--text-muted);">/100</span></span>` : `<span class="risk-score-display" style="color: var(--text-muted);">Insufficient Data</span>`}
+          <span class="risk-level-tag tag-${riskLevel}">${riskLevel.toUpperCase()}</span>
+          ${!isUnknown
+            ? `<span class="risk-score-display">${riskScorePct}<span class="risk-score-unit">/100</span></span>`
+            : `<span class="risk-score-display" style="color:var(--text-muted);font-size:11px;">No data</span>`
+          }
         </div>
 
-        ${isUnknown ? `
-          <div class="data-notice">
-            ⚠️ Limited historical data for this route. Risk estimate may be unreliable.
-          </div>
-        ` : ""}
+        ${isUnknown ? `<div class="data-notice">${iconWarn}Limited data — estimate unreliable.</div>` : ""}
 
-        ${route.recommendation_text ? `
-          <div style="font-size: 12px; color: #60a5fa; margin-top: 8px; font-weight: 500;">
-            ${route.recommendation_text}
-          </div>
-        ` : ""}
+        ${route.recommendation_text ? `<div class="recommendation-text">${route.recommendation_text}</div>` : ""}
 
         <div class="why-container">
-          <button class="btn-why-toggle" type="button" onclick="UI.toggleWhy(${route.route_index}, event)">
-            <span>ℹ️ Why this risk score?</span>
+          <button class="btn-why-toggle" type="button" title="Show risk reasoning" onclick="UI.toggleWhy(${route.route_index}, event)">
+            ${iconChev}<span>Why this score?</span>
           </button>
-          <div class="why-content" id="why-${route.route_index}" style="display: none;">
+          <div class="why-content" id="why-${route.route_index}" style="display:none;">
             ${route.reason}
           </div>
         </div>
@@ -102,9 +103,11 @@ const UI = {
   toggleWhy(routeIndex, event) {
     if (event) event.stopPropagation();
     const elem = document.getElementById(`why-${routeIndex}`);
-    if (elem) {
-      elem.style.display = elem.style.display === "none" ? "block" : "none";
-    }
+    if (!elem) return;
+    const btn = event && event.currentTarget;
+    const isOpen = elem.style.display !== "none";
+    elem.style.display = isOpen ? "none" : "block";
+    if (btn) btn.classList.toggle("open", !isOpen);
   },
 
   /**
@@ -145,9 +148,9 @@ const UI = {
 
       pointsSvg += `
         <g class="chart-point" style="cursor: pointer;" onclick="window.onRouteSelected(${r.route_index})">
-          <circle cx="${cx}" cy="${cy}" r="${radius + (isRec ? 3 : 0)}" fill="${color}" fill-opacity="${isRec ? 0.3 : 0.1}" />
-          <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${color}" stroke="#ffffff" stroke-width="${isRec ? 2 : 1}" />
-          <text x="${cx}" y="${cy - 9}" fill="#9ca3af" font-size="10" text-anchor="middle" font-weight="600">${r.summary.slice(0, 10)}</text>
+          <circle cx="${cx}" cy="${cy}" r="${radius + (isRec ? 3 : 0)}" fill="${color}" fill-opacity="${isRec ? 0.25 : 0.12}" />
+          <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${color}" stroke="#e0e5ec" stroke-width="${isRec ? 2 : 1.5}" />
+          <text x="${cx}" y="${cy - 9}" fill="#4a5568" font-size="9" text-anchor="middle" font-weight="700" font-family="JetBrains Mono, monospace">${r.summary.slice(0, 10)}</text>
         </g>
       `;
     });
@@ -155,15 +158,15 @@ const UI = {
     const svgHtml = `
       <svg width="100%" height="100%" viewBox="0 0 ${width} ${height}" style="overflow: visible;">
         <!-- Axes -->
-        <line x1="${padding.left}" y1="${height - padding.bottom}" x2="${width - padding.right}" y2="${height - padding.bottom}" stroke="rgba(255,255,255,0.15)" stroke-width="1" />
-        <line x1="${padding.left}" y1="${padding.top}" x2="${padding.left}" y2="${height - padding.bottom}" stroke="rgba(255,255,255,0.15)" stroke-width="1" />
+        <line x1="${padding.left}" y1="${height - padding.bottom}" x2="${width - padding.right}" y2="${height - padding.bottom}" stroke="#babecc" stroke-width="1" />
+        <line x1="${padding.left}" y1="${padding.top}" x2="${padding.left}" y2="${height - padding.bottom}" stroke="#babecc" stroke-width="1" />
 
         <!-- Axis Labels -->
-        <text x="${width / 2}" y="${height - 6}" fill="#6b7280" font-size="10" text-anchor="middle">ETA (Minutes) →</text>
-        <text x="12" y="${height / 2}" fill="#6b7280" font-size="10" text-anchor="middle" transform="rotate(-90, 12, ${height / 2})">Historical Risk →</text>
+        <text x="${width / 2}" y="${height - 6}" fill="#4a5568" font-size="10" text-anchor="middle" font-family="JetBrains Mono, monospace">ETA (Minutes) →</text>
+        <text x="12" y="${height / 2}" fill="#4a5568" font-size="10" text-anchor="middle" font-family="JetBrains Mono, monospace" transform="rotate(-90, 12, ${height / 2})">Risk →</text>
 
-        <!-- Grid lines & Ticks -->
-        <line x1="${padding.left}" y1="${scaleY(0.5)}" x2="${width - padding.right}" y2="${scaleY(0.5)}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3,3" />
+        <!-- Grid lines -->
+        <line x1="${padding.left}" y1="${scaleY(0.5)}" x2="${width - padding.right}" y2="${scaleY(0.5)}" stroke="#babecc" stroke-dasharray="3,3" />
         
         <!-- Plot Data Points -->
         ${pointsSvg}
@@ -180,18 +183,19 @@ const UI = {
     const btn = document.getElementById("btn-search");
     const container = document.getElementById("routes-list");
 
+    const zapIcon = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
     if (btn) {
       btn.disabled = isLoading;
       btn.innerHTML = isLoading
-        ? `<div class="spinner" style="width: 16px; height: 16px; margin: 0; border-width: 2px;"></div> Analyzing Historical Risk...`
-        : `⚡ Analyze Historical Risk`;
+        ? `<div class="spinner" style="width:16px;height:16px;margin:0;border-width:2px;"></div> Analyzing…`
+        : `${zapIcon} Analyze Risk`;
     }
 
     if (isLoading && container) {
       container.innerHTML = `
         <div class="state-container">
           <div class="spinner"></div>
-          <p>Querying road graph & scoring historical accident risk...</p>
+          <p>Scoring routes…</p>
         </div>
       `;
     }

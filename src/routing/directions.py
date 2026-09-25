@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from dotenv import load_dotenv
 import googlemaps
 
+from src.routing.transit_router import generate_transit_routes
 from src.utils.logger import get_logger
 
 load_dotenv()
@@ -114,23 +115,23 @@ def _generate_fallback_routes(
 
 def _query_osrm_endpoint(
     coords: List[Tuple[float, float]],
+    profile: str = "car",
 ) -> Optional[Dict[str, Any]]:
-    """Query OSRM server for driving path over HTTP."""
+    """Query OSRM server for a route using the given profile (car/foot/bike)."""
     import requests
 
     coord_str = ";".join(f"{lng:.6f},{lat:.6f}" for lat, lng in coords)
-    url = f"http://router.project-osrm.org/route/v1/driving/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"
+    url = f"http://router.project-osrm.org/route/v1/{profile}/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"
 
     try:
         resp = requests.get(url, timeout=4.5)
         if resp.status_code == 200:
             return resp.json()
     except Exception:
-        # Fallback to HTTPS with curl subprocess if HTTP proxy is restricted
         try:
             import subprocess
             import json
-            cmd = ["curl", "-s", f"https://router.project-osrm.org/route/v1/driving/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"]
+            cmd = ["curl", "-s", f"https://router.project-osrm.org/route/v1/{profile}/{coord_str}?overview=full&geometries=polyline&steps=true&alternatives=3"]
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
             if out.returncode == 0 and out.stdout:
                 return json.loads(out.stdout)
@@ -142,16 +143,13 @@ def _query_osrm_endpoint(
 def _fetch_osrm_routes(
     origin: Dict[str, float],
     destination: Dict[str, float],
+    profile: str = "car",
 ) -> Optional[List[Dict[str, Any]]]:
-    """Fetch 100% real-world road network driving routes and alternatives from OSRM.
-
-    Extracts actual turn-by-turn road curves and street names along genuine road networks.
-    """
+    """Fetch real-world road network routes and alternatives from OSRM."""
     lat1, lng1 = origin["lat"], origin["lng"]
     lat2, lng2 = destination["lat"], destination["lng"]
 
-    # 1. Query direct route with alternatives
-    data = _query_osrm_endpoint([(lat1, lng1), (lat2, lng2)])
+    data = _query_osrm_endpoint([(lat1, lng1), (lat2, lng2)], profile=profile)
     routes_found: List[Dict[str, Any]] = []
 
     if data and "routes" in data:
@@ -195,7 +193,7 @@ def _fetch_osrm_routes(
         via_west = (mid_lat + 0.25 * d_lng, mid_lng - 0.25 * d_lat)
 
         for via in (via_east, via_west):
-            alt_data = _query_osrm_endpoint([(lat1, lng1), via, (lat2, lng2)])
+            alt_data = _query_osrm_endpoint([(lat1, lng1), via, (lat2, lng2)], profile=profile)
             if alt_data and alt_data.get("routes"):
                 alt_r = alt_data["routes"][0]
                 alt_poly = alt_r.get("geometry", "")
@@ -233,8 +231,9 @@ def get_routes(
     origin: Union[str, Dict[str, float]],
     destination: Union[str, Dict[str, float]],
     api_key: Optional[str] = None,
+    travel_mode: str = "driving",
 ) -> List[Dict[str, Any]]:
-    """Fetch driving routes and alternatives between origin and destination.
+    """Fetch routes and alternatives between origin and destination.
 
     Prioritizes Google Maps Directions API if configured; otherwise uses OpenStreetMap OSRM
     real road network routing, with robust synthetic fallback.
@@ -243,6 +242,7 @@ def get_routes(
         origin: Starting location as address string or dict {'lat': float, 'lng': float}.
         destination: Target destination as address string or dict {'lat': float, 'lng': float}.
         api_key: Google Maps Platform API key. If None, loaded from GOOGLE_MAPS_API_KEY env var.
+        travel_mode: One of 'driving', 'two_wheeler', 'walking', 'bicycling'.
 
     Returns:
         List of route dictionaries containing polyline, duration_sec, distance_m, summary, warnings.
@@ -261,14 +261,100 @@ def get_routes(
         else {"lat": float(destination.split(",")[0]), "lng": float(destination.split(",")[1])}
     )
 
+    # Map frontend mode strings to OSRM profile names
+    osrm_profile_map = {
+        "driving": "car",
+        "two_wheeler": "car",
+        "transit": "car",
+        "walking": "foot",
+        "bicycling": "bike",
+    }
+    osrm_profile = osrm_profile_map.get(travel_mode, "car")
+
+    def _postprocess_osrm_routes(routes_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        for r in routes_list:
+            dist_m = r.get("distance_m", 5000)
+            if travel_mode == "two_wheeler":
+                # Two-wheelers in urban traffic filter through congestion ~15% faster
+                r["duration_sec"] = max(60, int(r["duration_sec"] * 0.85))
+                if "Two-Wheeler" not in r["summary"]:
+                    r["summary"] = f"{r['summary']} (Two-Wheeler)"
+            elif travel_mode == "walking":
+                # Average walking speed ~4.8 km/h = 1.33 m/s
+                r["duration_sec"] = max(180, int(dist_m / 1.33))
+                if "Walking" not in r["summary"]:
+                    r["summary"] = f"{r['summary']} (Walking)"
+            elif travel_mode == "bicycling":
+                # Average cycling speed ~15 km/h = 4.16 m/s
+                r["duration_sec"] = max(120, int(dist_m / 4.16))
+                if "Bicycle" not in r["summary"]:
+                    r["summary"] = f"{r['summary']} (Bicycle)"
+            elif travel_mode == "transit":
+                # Transit simulation for Mumbai Suburban / Metro
+                r["duration_sec"] = max(180, int(r["duration_sec"] * 1.35))
+                if "Transit" not in r["summary"]:
+                    r["summary"] = f"Transit / Rail via {r['summary']}"
+        return routes_list
+
+    # Dedicated transit routing for Mumbai Suburban Rail & Metro
+    if travel_mode == "transit":
+        logger.info(f"Generating Mumbai Suburban Rail & Metro transit routes from {origin_dict} to {dest_dict}...")
+        try:
+            if key and not key.startswith("your_") and key != "YOUR_KEY":
+                gmaps = googlemaps.Client(key=key)
+                origin_str = f"{origin_dict['lat']},{origin_dict['lng']}"
+                dest_str = f"{dest_dict['lat']},{dest_dict['lng']}"
+                response = gmaps.directions(origin=origin_str, destination=dest_str, mode="transit", departure_time=datetime.now())
+                if response:
+                    g_routes: List[Dict[str, Any]] = []
+                    for idx, route in enumerate(response):
+                        polyline = route.get("overview_polyline", {}).get("points", "")
+                        legs = route.get("legs", [])
+                        total_dur = sum(leg.get("duration", {}).get("value", 0) for leg in legs)
+                        total_dist = sum(leg.get("distance", {}).get("value", 0) for leg in legs)
+                        summary = route.get("summary", "")
+                        if not summary and legs:
+                            lines_taken = []
+                            for step in legs[0].get("steps", []):
+                                if "transit_details" in step:
+                                    td = step["transit_details"]
+                                    l_name = td.get("line", {}).get("short_name") or td.get("line", {}).get("name", "")
+                                    if l_name:
+                                        lines_taken.append(l_name)
+                            summary = f"Transit via {' + '.join(lines_taken)}" if lines_taken else f"Transit Route {idx + 1}"
+                        g_routes.append({
+                            "route_index": idx,
+                            "summary": summary or f"Transit Option {idx + 1}",
+                            "polyline": polyline,
+                            "duration_sec": int(total_dur),
+                            "distance_m": int(total_dist),
+                            "warnings": route.get("warnings", []),
+                        })
+                    if g_routes:
+                        return g_routes
+        except Exception as exc:
+            logger.info(f"Google Maps transit directions unavailable ({exc}). Using Mumbai Suburban Rail & Metro router.")
+
+        return generate_transit_routes(origin_dict, dest_dict)
+
     if not key or key == "YOUR_KEY" or key.startswith("your_"):
-        logger.info("Google Maps API key not set in .env. Using OpenStreetMap OSRM real road routing engine.")
-        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict)
+        logger.info(f"Google Maps API key not set in .env. Using OpenStreetMap OSRM [{osrm_profile}] routing engine.")
+        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict, profile=osrm_profile)
         if osrm_routes:
-            return osrm_routes
+            return _postprocess_osrm_routes(osrm_routes)
         return _generate_fallback_routes(origin_dict, dest_dict)
 
-    logger.info(f"Querying Google Maps Directions API from '{origin}' to '{destination}'...")
+    logger.info(f"Querying Google Maps Directions API [{travel_mode}] from '{origin}' to '{destination}'...")
+
+    # Map to Google Maps API mode strings
+    gmaps_mode_map = {
+        "driving": "driving",
+        "two_wheeler": "driving",
+        "transit": "transit",
+        "walking": "walking",
+        "bicycling": "bicycling",
+    }
+    gmaps_mode = gmaps_mode_map.get(travel_mode, "driving")
 
     try:
         gmaps = googlemaps.Client(key=key)
@@ -276,13 +362,15 @@ def get_routes(
         origin_str = f"{origin_dict['lat']},{origin_dict['lng']}"
         dest_str = f"{dest_dict['lat']},{dest_dict['lng']}"
 
-        response = gmaps.directions(
+        directions_kwargs = dict(
             origin=origin_str,
             destination=dest_str,
-            mode="driving",
-            alternatives=True,
+            mode=gmaps_mode,
+            alternatives=(gmaps_mode != "transit"),
             departure_time=datetime.now(),
         )
+
+        response = gmaps.directions(**directions_kwargs)
 
         if not response:
             logger.warning(f"No routes found between '{origin}' and '{destination}'.")
@@ -301,12 +389,17 @@ def get_routes(
                 leg.get("distance", {}).get("value", 0) for leg in legs
             )
             summary = route.get("summary", f"Alternative Route {idx + 1}")
+            if not summary and legs:
+                summary = f"Route via {legs[0].get('end_address', 'Destination')[:25]}"
             warnings = route.get("warnings", [])
+
+            if travel_mode == "two_wheeler":
+                total_duration_sec = max(60, int(total_duration_sec * 0.88))
 
             routes.append(
                 {
                     "route_index": idx,
-                    "summary": summary,
+                    "summary": summary or f"Route {idx + 1}",
                     "polyline": polyline,
                     "duration_sec": int(total_duration_sec),
                     "distance_m": int(total_distance_m),
@@ -320,17 +413,21 @@ def get_routes(
     except googlemaps.exceptions.ApiError as api_err:
         logger.warning(
             f"Google Maps API error ({api_err}). "
-            "Using OpenStreetMap OSRM real road routing engine."
+            f"Using fallback engine for [{travel_mode}]."
         )
-        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict)
+        if travel_mode == "transit":
+            return generate_transit_routes(origin_dict, dest_dict)
+        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict, profile=osrm_profile)
         if osrm_routes:
-            return osrm_routes
+            return _postprocess_osrm_routes(osrm_routes)
         return _generate_fallback_routes(origin_dict, dest_dict)
     except Exception as exc:
         logger.warning(
-            f"Directions request failed ({exc}). Using OpenStreetMap OSRM routing."
+            f"Directions request failed ({exc}). Using fallback routing."
         )
-        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict)
+        if travel_mode == "transit":
+            return generate_transit_routes(origin_dict, dest_dict)
+        osrm_routes = _fetch_osrm_routes(origin_dict, dest_dict, profile=osrm_profile)
         if osrm_routes:
-            return osrm_routes
+            return _postprocess_osrm_routes(osrm_routes)
         return _generate_fallback_routes(origin_dict, dest_dict)

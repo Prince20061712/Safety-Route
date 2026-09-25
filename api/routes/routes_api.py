@@ -59,6 +59,7 @@ async def evaluate_driving_routes(
             origin=origin_dict,
             destination=dest_dict,
             custom_weights=payload.weights,
+            travel_mode=payload.travel_mode,
         )
 
         return RouteResponse(routes=evaluated)

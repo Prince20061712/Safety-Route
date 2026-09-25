@@ -168,7 +168,7 @@ const RouteRenderer = {
               lng: firstRoute.highest_risk_point.lng,
             },
             map: map,
-            label: { text: "⚠️", fontSize: "12px" },
+            label: { text: "!", color: "#ffffff", fontWeight: "900", fontSize: "11px" },
             icon: {
               path: google.maps.SymbolPath.CIRCLE,
               scale: 12,

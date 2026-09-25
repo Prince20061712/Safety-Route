@@ -118,29 +118,9 @@ function initGoogleMap() {
     const originInput = document.getElementById("origin-input");
     const destInput = document.getElementById("dest-input");
 
-    if (window.google && google.maps && google.maps.places) {
-      if (originInput) {
-        const autoOrigin = new google.maps.places.Autocomplete(originInput);
-        autoOrigin.addListener("place_changed", () => {
-          const place = autoOrigin.getPlace();
-          if (place.geometry && place.geometry.location) {
-            originInput.dataset.lat = place.geometry.location.lat();
-            originInput.dataset.lng = place.geometry.location.lng();
-          }
-        });
-      }
-      if (destInput) {
-        const autoDest = new google.maps.places.Autocomplete(destInput);
-        autoDest.addListener("place_changed", () => {
-          const place = autoDest.getPlace();
-          if (place.geometry && place.geometry.location) {
-            destInput.dataset.lat = place.geometry.location.lat();
-            destInput.dataset.lng = place.geometry.location.lng();
-            runSearch();
-          }
-        });
-      }
-    }
+    // Setup Places Autocomplete for Origin & Destination inputs
+    setupPlacesAutocomplete("origin-input", "origin-suggestions");
+    setupPlacesAutocomplete("dest-input", "dest-suggestions");
 
     // Enter Key Trigger
     [originInput, destInput].forEach((inp) => {
@@ -167,21 +147,236 @@ function initGoogleMap() {
 }
 
 /**
- * Universal Address Geocoder: Resolves coordinate strings OR real street addresses / place names.
- * Uses progressive relaxation (exact -> unhyphenated -> locality fallback) with Mumbai bbox bias.
+ * HTML Escaping helper.
  */
-async function geocodeAddress(inputStr) {
+function escapeHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+/**
+ * Setup live interactive Google Maps style autocomplete on place inputs.
+ */
+function setupPlacesAutocomplete(inputId, dropdownId) {
+  const inputEl = document.getElementById(inputId);
+  const dropdownEl = document.getElementById(dropdownId);
+  if (!inputEl || !dropdownEl) return;
+
+  let debounceTimer = null;
+  let activeIndex = -1;
+  let currentSuggestions = [];
+
+  const pinIconSvg = `
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+    </svg>
+  `;
+
+  const renderSuggestions = (items) => {
+    currentSuggestions = items || [];
+    activeIndex = -1;
+    if (!items || items.length === 0) {
+      dropdownEl.style.display = "none";
+      dropdownEl.innerHTML = "";
+      return;
+    }
+
+    dropdownEl.innerHTML = items
+      .map(
+        (it, idx) => `
+        <div class="place-item" data-index="${idx}" title="${escapeHtml(it.name)}">
+          <div class="place-item-icon">${pinIconSvg}</div>
+          <div class="place-item-text">
+            <span class="place-item-name">${escapeHtml(it.name)}</span>
+            <span class="place-item-address">${escapeHtml(it.address)}</span>
+          </div>
+        </div>
+      `
+      )
+      .join("");
+
+    dropdownEl.style.display = "flex";
+
+    // Attach click handlers
+    dropdownEl.querySelectorAll(".place-item").forEach((row) => {
+      row.addEventListener("mousedown", (e) => {
+        e.preventDefault(); // prevent input blur
+        const idx = parseInt(row.dataset.index, 10);
+        selectItem(idx);
+      });
+    });
+  };
+
+  const selectItem = (index) => {
+    if (index < 0 || index >= currentSuggestions.length) return;
+    const item = currentSuggestions[index];
+    inputEl.value = item.name;
+    inputEl.dataset.lat = item.lat;
+    inputEl.dataset.lng = item.lng;
+    dropdownEl.style.display = "none";
+
+    console.info(`Selected place "${item.name}":`, { lat: item.lat, lng: item.lng });
+
+    if (googleMap && window.google) {
+      googleMap.panTo({ lat: item.lat, lng: item.lng });
+    }
+
+    // Auto-search if both endpoints are filled
+    const otherId = inputId === "origin-input" ? "dest-input" : "origin-input";
+    const otherVal = document.getElementById(otherId)?.value?.trim();
+    if (otherVal) {
+      runSearch();
+    }
+  };
+
+  inputEl.addEventListener("input", (e) => {
+    delete inputEl.dataset.lat;
+    delete inputEl.dataset.lng;
+
+    const val = e.target.value.trim();
+    if (debounceTimer) clearTimeout(debounceTimer);
+
+    if (val.length < 2) {
+      dropdownEl.style.display = "none";
+      return;
+    }
+
+    debounceTimer = setTimeout(async () => {
+      try {
+        const results = await window.ApiClient.searchPlaces(val);
+        renderSuggestions(results);
+      } catch (err) {
+        console.warn("Autocomplete error:", err);
+      }
+    }, 200);
+  });
+
+  inputEl.addEventListener("keydown", (e) => {
+    if (dropdownEl.style.display === "none" || currentSuggestions.length === 0) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runSearch();
+      }
+      return;
+    }
+
+    const rows = dropdownEl.querySelectorAll(".place-item");
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % rows.length;
+      updateActiveRow(rows);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + rows.length) % rows.length;
+      updateActiveRow(rows);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (activeIndex >= 0) {
+        selectItem(activeIndex);
+      } else {
+        dropdownEl.style.display = "none";
+        runSearch();
+      }
+    } else if (e.key === "Escape") {
+      dropdownEl.style.display = "none";
+    }
+  });
+
+  const updateActiveRow = (rows) => {
+    rows.forEach((r, idx) => {
+      r.classList.toggle("active", idx === activeIndex);
+      if (idx === activeIndex) r.scrollIntoView({ block: "nearest" });
+    });
+  };
+
+  inputEl.addEventListener("blur", () => {
+    setTimeout(() => {
+      dropdownEl.style.display = "none";
+    }, 200);
+  });
+
+  inputEl.addEventListener("focus", () => {
+    if (currentSuggestions.length > 0 && inputEl.value.trim().length >= 2) {
+      dropdownEl.style.display = "flex";
+    }
+  });
+}
+
+/**
+ * Universal Multi-Engine Geocoder:
+ * Resolves coordinate strings, landmarks, schools, and street addresses.
+ * 6-stage progressive fallback:
+ *  1. Cached element coordinates (from autocomplete selection).
+ *  2. Direct coordinate numeric pattern (e.g. "19.0760, 72.8777").
+ *  3. Backend /places/search API with curated Mumbai database + Photon.
+ *  4. Direct Photon geocoding with Mumbai spatial bias.
+ *  5. Google Maps Geocoder (if available & quota enabled).
+ *  6. OpenStreetMap Nominatim with progressive token relaxation.
+ */
+async function geocodeAddress(inputStr, inputEl = null) {
   if (!inputStr || !inputStr.trim()) return null;
   const cleanStr = inputStr.trim();
 
-  // 1. Direct coordinate numeric parsing (e.g. "19.0760, 72.8777")
+  // 1. Check if user already picked from autocomplete
+  if (inputEl && inputEl.dataset.lat && inputEl.dataset.lng) {
+    const lat = parseFloat(inputEl.dataset.lat);
+    const lng = parseFloat(inputEl.dataset.lng);
+    if (!isNaN(lat) && !isNaN(lng)) {
+      console.info(`Using selected coordinates for "${cleanStr}":`, { lat, lng });
+      return { lat, lng };
+    }
+  }
+
+  // 2. Direct coordinate numeric parsing (e.g. "19.0760, 72.8777")
   const coordMatch = cleanStr.match(/^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?),\s*[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)$/);
   if (coordMatch) {
     const parts = cleanStr.split(",").map((s) => parseFloat(s.trim()));
     return { lat: parts[0], lng: parts[1] };
   }
 
-  // 2. Google Maps Geocoder if available
+  // 3. Search via Backend /places/search API (which incorporates curated Mumbai schools, colleges & landmarks)
+  try {
+    const places = await window.ApiClient.searchPlaces(cleanStr);
+    if (places && places.length > 0) {
+      const topMatch = places[0];
+      console.info(`Resolved "${cleanStr}" via places search:`, topMatch);
+      if (inputEl) {
+        inputEl.dataset.lat = topMatch.lat;
+        inputEl.dataset.lng = topMatch.lng;
+      }
+      return { lat: topMatch.lat, lng: topMatch.lng };
+    }
+  } catch (placeErr) {
+    console.warn("Places search error:", placeErr);
+  }
+
+  // 4. Direct Photon API query with Mumbai spatial bias
+  try {
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanStr)}&lat=19.0760&lon=72.8777&limit=3`;
+    const resp = await fetch(photonUrl);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.features && data.features.length > 0) {
+        const coords = data.features[0].geometry.coordinates;
+        console.info(`Resolved "${cleanStr}" via Photon:`, data.features[0].properties);
+        const res = { lat: coords[1], lng: coords[0] };
+        if (inputEl) {
+          inputEl.dataset.lat = res.lat;
+          inputEl.dataset.lng = res.lng;
+        }
+        return res;
+      }
+    }
+  } catch (photonErr) {
+    console.warn("Direct Photon geocoding error:", photonErr);
+  }
+
+  // 5. Google Maps Geocoder if active
   if (window.google && google.maps && google.maps.Geocoder) {
     try {
       const geocoder = new google.maps.Geocoder();
@@ -195,48 +390,38 @@ async function geocodeAddress(inputStr) {
           }
         });
       });
-      return result;
+      if (result) return result;
     } catch (gErr) {
-      console.warn("Google Geocoding fallback to OpenStreetMap Nominatim:", gErr);
+      // ignore
     }
   }
 
-  // 3. OpenStreetMap Nominatim Free Geocoder with multi-pattern fuzzy relaxation
-  const candidateQueries = [];
-  candidateQueries.push(cleanStr); // 1. Original (e.g. "D-Mart, Malad, Mumbai")
+  // 6. Nominatim with token relaxation
+  const candidateQueries = [
+    cleanStr,
+    `${cleanStr}, Mumbai`,
+    cleanStr.replace(/municipal|school|college|near|opp|hospital/gi, "").trim() + ", Mumbai",
+    cleanStr.split(",")[0].trim() + ", Mumbai",
+  ];
 
-  // 2. Without hyphens (e.g. "DMart, Malad, Mumbai" - OpenStreetMap indexes DMart without hyphen)
-  const noHyphen = cleanStr.replace(/-/g, "");
-  if (noHyphen !== cleanStr) candidateQueries.push(noHyphen);
-
-  // 3. Hyphen to space (e.g. "D Mart Malad Mumbai")
-  const spaceHyphen = cleanStr.replace(/-/g, " ");
-  if (spaceHyphen !== cleanStr && spaceHyphen !== noHyphen) candidateQueries.push(spaceHyphen);
-
-  // 4. Locality fallback if comma-separated (e.g. "Malad, Mumbai" from "D-Mart, Malad, Mumbai")
-  const parts = cleanStr.split(",").map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 2) {
-    candidateQueries.push(parts.slice(1).join(", "));
-  }
-
-  // Query Nominatim with Mumbai spatial viewbox bias
-  const viewboxParam = "&viewbox=72.70,19.30,73.10,18.85";
   for (const q of candidateQueries) {
+    if (!q || q.length < 3) continue;
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1${viewboxParam}&q=${encodeURIComponent(q)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&viewbox=72.70,19.35,73.15,18.85&q=${encodeURIComponent(q)}`;
       const resp = await fetch(url, { headers: { "Accept-Language": "en" } });
       if (resp.ok) {
         const data = await resp.json();
         if (data && data.length > 0) {
-          console.info(`Geocoded "${inputStr}" via query "${q}":`, data[0].display_name);
-          return {
-            lat: parseFloat(data[0].lat),
-            lng: parseFloat(data[0].lon),
-          };
+          const res = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+          if (inputEl) {
+            inputEl.dataset.lat = res.lat;
+            inputEl.dataset.lng = res.lng;
+          }
+          return res;
         }
       }
     } catch (nomErr) {
-      console.warn("Nominatim geocoding error for query:", q, nomErr);
+      // ignore
     }
   }
 
@@ -286,22 +471,138 @@ async function checkApiConnection() {
   }
 }
 
+// Active travel mode state (default: driving)
+let currentTravelMode = "driving";
+
+/**
+ * Format duration in seconds into human-readable Google Maps style ETA.
+ * e.g. "58 min", "1h 25m", "9 hr"
+ */
+function formatEta(sec) {
+  if (!sec || isNaN(sec) || sec <= 0) return "—";
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.round((sec % 3600) / 60);
+  if (hours > 0) {
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours} hr`;
+  }
+  return `${mins} min`;
+}
+
+/**
+ * Update indicator slider bar position to match active tab.
+ */
+function updateIndicatorPosition() {
+  const activeTab = document.querySelector(".mode-tab.active");
+  const bar = document.getElementById("mode-indicator-bar");
+  const track = document.querySelector(".mode-indicator-track");
+  if (!activeTab || !bar || !track) return;
+
+  const trackRect = track.getBoundingClientRect();
+  const tabRect = activeTab.getBoundingClientRect();
+  const leftOffset = tabRect.left - trackRect.left;
+  bar.style.left = `${Math.max(0, leftOffset)}px`;
+  bar.style.width = `${tabRect.width}px`;
+}
+
+/**
+ * Select active travel mode (Google Maps style).
+ */
+function selectTravelMode(mode) {
+  currentTravelMode = mode;
+  const tabs = document.querySelectorAll(".mode-tab");
+  tabs.forEach((tab) => {
+    const isActive = tab.dataset.mode === mode;
+    tab.classList.toggle("active", isActive);
+    tab.setAttribute("aria-selected", isActive ? "true" : "false");
+  });
+
+  updateIndicatorPosition();
+
+  // If origin and destination are set, trigger routing immediately
+  const originStr = document.getElementById("origin-input")?.value?.trim();
+  const destStr = document.getElementById("dest-input")?.value?.trim();
+  if (originStr && destStr) {
+    runSearch();
+  }
+}
+
+/**
+ * Update ETA indicators for all vehicles based on calculated routes.
+ */
+function updateModeEtas(routes, currentMode) {
+  if (!routes || routes.length === 0) return;
+
+  const fastestSec = Math.min(...routes.map((r) => r.eta_sec || 0));
+  const recommended = routes.find((r) => r.is_recommended) || routes[0];
+  const bestSec = recommended.eta_sec || fastestSec;
+  const distanceM = routes[0].distance_m || 10000;
+
+  let drivingSec = fastestSec;
+  let twoWheelerSec = Math.max(60, Math.round(fastestSec * 0.85));
+  let transitSec = Math.max(300, Math.round(fastestSec * 1.35));
+  let walkingSec = Math.max(300, Math.round(distanceM / 1.35)); // ~5 km/h
+  let bicyclingSec = Math.max(180, Math.round(distanceM / 4.1)); // ~15 km/h
+
+  if (currentMode === "two_wheeler") {
+    twoWheelerSec = fastestSec;
+    drivingSec = Math.round(fastestSec / 0.85);
+  } else if (currentMode === "walking") {
+    walkingSec = fastestSec;
+    drivingSec = Math.max(300, Math.round(distanceM / 11.1));
+    twoWheelerSec = Math.round(drivingSec * 0.85);
+  } else if (currentMode === "bicycling") {
+    bicyclingSec = fastestSec;
+    drivingSec = Math.max(300, Math.round(distanceM / 11.1));
+    twoWheelerSec = Math.round(drivingSec * 0.85);
+  } else if (currentMode === "transit") {
+    transitSec = fastestSec;
+  }
+
+  const setEta = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  setEta("eta-best", "Best");
+  setEta("eta-driving", formatEta(drivingSec));
+  setEta("eta-two_wheeler", formatEta(twoWheelerSec));
+  setEta("eta-transit", formatEta(transitSec));
+  setEta("eta-walking", formatEta(walkingSec));
+  setEta("eta-bicycling", formatEta(bicyclingSec));
+}
+
+/**
+ * Clear origin and destination inputs.
+ */
+function clearInputs() {
+  const originEl = document.getElementById("origin-input");
+  const destEl = document.getElementById("dest-input");
+  if (originEl) originEl.value = "";
+  if (destEl) destEl.value = "";
+  if (originEl) originEl.focus();
+}
+
 /**
  * Execute route evaluation workflow.
  */
 async function runSearch() {
-  const originStr = document.getElementById("origin-input").value;
-  const destStr = document.getElementById("dest-input").value;
+  const originEl = document.getElementById("origin-input");
+  const destEl = document.getElementById("dest-input");
+  const originStr = originEl ? originEl.value : "";
+  const destStr = destEl ? destEl.value : "";
 
   window.UI.setLoading(true);
+
+  // Map "best" mode to driving with optimal tradeoff selection
+  const apiTravelMode = currentTravelMode === "best" ? "driving" : currentTravelMode;
 
   try {
     let origin = null;
     if (originStr && originStr.trim()) {
-      origin = await geocodeAddress(originStr);
+      origin = await geocodeAddress(originStr, originEl);
       if (!origin) {
-        alert(`Could not find departure location: "${originStr}".\n\nPlease check the spelling (e.g. "Bandra West, Mumbai") or click on the map to set the starting point.`);
-        return;
+        console.warn(`Could not pinpoint origin "${originStr}", falling back to default center.`);
+        origin = DEFAULT_CENTER;
       }
     } else {
       origin = DEFAULT_CENTER;
@@ -309,17 +610,21 @@ async function runSearch() {
 
     let destination = null;
     if (destStr && destStr.trim()) {
-      destination = await geocodeAddress(destStr);
+      destination = await geocodeAddress(destStr, destEl);
       if (!destination) {
-        alert(`Could not find target destination: "${destStr}".\n\nPlease check the spelling (e.g. "DMart Malad" or "Malad West, Mumbai") or click on the map to set the destination.`);
-        return;
+        console.warn(`Could not pinpoint destination "${destStr}", falling back to default destination.`);
+        destination = DEFAULT_DESTINATION;
       }
     } else {
       destination = DEFAULT_DESTINATION;
     }
 
-    const routes = await window.ApiClient.fetchRoutes(origin, destination);
+    const routes = await window.ApiClient.fetchRoutes(origin, destination, null, apiTravelMode);
     currentRoutes = routes;
+
+    // Update vehicle mode ETAs based on calculated route
+    updateModeEtas(routes, currentTravelMode);
+    updateIndicatorPosition();
 
     // Render Routes on Google Map
     if (googleMap) {
@@ -335,11 +640,14 @@ async function runSearch() {
   } catch (err) {
     console.warn("API route request fallback:", err);
 
-    const origin = (await geocodeAddress(originStr)) || DEFAULT_CENTER;
-    const destination = (await geocodeAddress(destStr)) || DEFAULT_DESTINATION;
+    const origin = (await geocodeAddress(originStr, originEl)) || DEFAULT_CENTER;
+    const destination = (await geocodeAddress(destStr, destEl)) || DEFAULT_DESTINATION;
 
-    const demoRoutes = getSyntheticDemoRoutes(origin, destination);
+    const demoRoutes = getSyntheticDemoRoutes(origin, destination, currentTravelMode);
     currentRoutes = demoRoutes;
+
+    updateModeEtas(demoRoutes, currentTravelMode);
+    updateIndicatorPosition();
 
     if (googleMap) {
       window.RouteRenderer.renderRoutes(demoRoutes, googleMap, (selectedIndex) => {
@@ -408,9 +716,9 @@ function useCurrentLocation() {
       if (banner) {
         banner.style.display = "flex";
         if (inMumbai) {
-          banner.querySelector("div").innerHTML = `📍 <b>Current Location Set (Mumbai):</b> (${latStr}, ${lngStr}). Pick a destination or choose from the map.`;
+          banner.querySelector("div").innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><b>Location set:</b> (${latStr}, ${lngStr})</span>`;
         } else {
-          banner.querySelector("div").innerHTML = `📍 <b>Current Location Set:</b> (${latStr}, ${lngStr}).<br/><small style="color: #cbd5e1;">⚠️ Note: You appear to be outside the Mumbai/MMR region. SafeRoute's ML model is trained on Mumbai historical data, so routes in other regions will display as <i>'Unknown' (Insufficient Data)</i>. Use Mumbai presets for full risk evaluations.</small>`;
+          banner.querySelector("div").innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><b>Location set:</b> (${latStr}, ${lngStr})</span><br/><small style="color: #cbd5e1;">Outside Mumbai MMR. SafeRoute risk predictions are tailored for Mumbai MMR.</small>`;
         }
       }
 
@@ -472,6 +780,29 @@ function setPresetAddress(originAddress, destAddress) {
 }
 
 /**
+ * Swap origin and destination input values.
+ * Plays a brief spin animation on the button icon.
+ */
+function swapLocations() {
+  const originEl = document.getElementById("origin-input");
+  const destEl   = document.getElementById("dest-input");
+  if (!originEl || !destEl) return;
+
+  const tmp = originEl.value;
+  originEl.value = destEl.value;
+  destEl.value = tmp;
+
+  // Spin animation
+  const btn = document.getElementById("btn-swap");
+  if (btn) {
+    btn.classList.add("spinning");
+    setTimeout(() => btn.classList.remove("spinning"), 400);
+  }
+}
+window.swapLocations = swapLocations;
+
+
+/**
  * Google Maps Authentication Failure Handler.
  * Displays user-friendly instructions if billing/key restrictions are active in GCP.
  */
@@ -480,7 +811,7 @@ window.gm_authFailure = function () {
   const banner = document.getElementById("config-banner");
   if (banner) {
     banner.style.display = "flex";
-    banner.querySelector("div").innerHTML = `⚠️ <b>Google Maps Notice:</b> Your Google Cloud API Key requires <b>Billing Enabled</b> on Google Cloud Console (with $200 free monthly tier). Learn more at <a href="https://console.cloud.google.com/project/_/billing/enable" target="_blank" style="color: #60a5fa; text-decoration: underline;">Google Cloud Billing</a>.`;
+    banner.querySelector("div").innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><b>Notice:</b> Key requires billing enabled. Using OpenStreetMap real road routing.</span>`;
   }
 };
 
@@ -488,13 +819,64 @@ window.gm_authFailure = function () {
  * Synthetic fallback route generator for seamless offline demo operation.
  * Uses Mumbai-area coordinates for offline/demo mode.
  */
-function getSyntheticDemoRoutes(origin, destination) {
+function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
+  if (mode === "transit") {
+    return [
+      {
+        route_index: 0,
+        summary: "Western Railway Local: Bandra → Vile Parle (3 stops)",
+        polyline: "mfe~F`abjVq@fCo@nBe@jAeAwCe@yAc@u@u@_Bs@aBi@u@i@_Ak@s@g@u@a@q@Yw@Wo@Us@Ws@y@iCu@qCi@_Bi@eBy@gCu@_Cq@yBg@qAa@gAi@mAYe@Uo@So@Uq@q@aCo@yBa@eAi@qAYa@w@vBg@`Be@jAg@lAc@rA_@x@",
+        eta_sec: 1980,
+        distance_m: 8420,
+        risk_score: 0.28,
+        risk_level: "low",
+        data_coverage: 0.90,
+        data_status: "historical",
+        is_recommended: true,
+        recommendation_text: "Recommended: Dedicated rail transit corridor with lower road vehicular collision risk.",
+        reason: "Suburban railway right-of-way isolated from street motor traffic — data coverage: 90%.",
+        per_point_risk: [0.15, 0.20, 0.25, 0.32, 0.28, 0.22, 0.19],
+        highest_risk_point: { lat: 19.0694, lng: 72.8364, risk_score: 0.38, h3_index: "8828308281fffff" },
+      },
+      {
+        route_index: 1,
+        summary: "Metro Line 1 (Blue Line): WEH Metro → D.N. Nagar",
+        polyline: "mfe~F`abjVs@lDk@pCw@rCe@fAg@jAm@~Ac@lAq@hBm@|Ao@`Bk@~Ag@fAc@lA",
+        eta_sec: 2520,
+        distance_m: 11200,
+        risk_score: 0.35,
+        risk_level: "low",
+        data_coverage: 0.82,
+        data_status: "historical",
+        is_recommended: false,
+        recommendation_text: "Metro elevated viaduct corridor connecting east-west Mumbai.",
+        reason: "Grade-separated elevated transit viaduct — data coverage: 82%.",
+        per_point_risk: [0.22, 0.30, 0.38, 0.42, 0.35],
+        highest_risk_point: { lat: 19.1161, lng: 72.8569, risk_score: 0.45, h3_index: "8828308283fffff" },
+      },
+    ];
+  }
+
+  let modeMultiplier = 1.0;
+  let modeSuffix = "";
+
+  if (mode === "two_wheeler") {
+    modeMultiplier = 0.85;
+    modeSuffix = " (Two-Wheeler)";
+  } else if (mode === "walking") {
+    modeMultiplier = 5.2;
+    modeSuffix = " (Walking)";
+  } else if (mode === "bicycling") {
+    modeMultiplier = 1.8;
+    modeSuffix = " (Cycling)";
+  }
+
   return [
     {
       route_index: 0,
-      summary: "via SV Road & Juhu Tara Road",
+      summary: `via SV Road & Juhu Tara Road${modeSuffix}`,
       polyline: "mfe~F`abjVq@fCo@nBe@jA]z@_@~@Ul@S`@Q^U^UZUZYZW\\W`@Y^Y`@Wb@Wb@Ub@Ub@U`@U`@S`@S`@Q`@Q`@O`@O`@M`@M",
-      eta_sec: 1320,
+      eta_sec: Math.round(1320 * modeMultiplier),
       distance_m: 8400,
       risk_score: 0.24,
       risk_level: "low",
@@ -508,9 +890,9 @@ function getSyntheticDemoRoutes(origin, destination) {
     },
     {
       route_index: 1,
-      summary: "via Western Express Highway",
+      summary: `via Western Express Highway${modeSuffix}`,
       polyline: "mfe~F`abjVs@lDk@pCw@rCe@fAg@jAm@~Ac@lAq@hBm@|Ao@`Bk@~Ag@fAc@lA",
-      eta_sec: 1140,
+      eta_sec: Math.round(1140 * modeMultiplier),
       distance_m: 7200,
       risk_score: 0.68,
       risk_level: "medium",
@@ -524,9 +906,9 @@ function getSyntheticDemoRoutes(origin, destination) {
     },
     {
       route_index: 2,
-      summary: "via Link Road & Versova",
+      summary: `via Link Road & Versova${modeSuffix}`,
       polyline: "mfe~F`abjVw@`F_@`Da@nC_@pBs@pCc@`Be@jAg@lAc@rA_@x@_@|@e@v@g@~@e@z@e@v@i@z@i@~@",
-      eta_sec: 1260,
+      eta_sec: Math.round(1260 * modeMultiplier),
       distance_m: 9100,
       risk_score: 0.74,
       risk_level: "high",
@@ -548,6 +930,12 @@ window.runSearch = runSearch;
 window.useCurrentLocation = useCurrentLocation;
 window.setPreset = setPreset;
 window.setPresetAddress = setPresetAddress;
+window.selectTravelMode = selectTravelMode;
+window.clearInputs = clearInputs;
+window.updateIndicatorPosition = updateIndicatorPosition;
+
+// Window resize listener to keep slider bar aligned
+window.addEventListener("resize", updateIndicatorPosition);
 
 // Check if Google Maps callback fired before map.js was loaded
 if (window._pendingInitGoogleMap && typeof initGoogleMap === "function") {
