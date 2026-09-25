@@ -1,8 +1,50 @@
 # Data Directory Structure
 
-This directory follows standard data engineering conventions for reproducible machine learning workflows:
+SafeRoute uses a region-aware data layout to cleanly separate development
+pipeline data from deployment-grade datasets.
 
-- **`raw/`**: Original, immutable raw data dumps (e.g. `US_Accidents_March23.csv` from Kaggle, OSM road network GraphML files). Files here should never be edited directly.
-- **`interim/`**: Intermediate transformed data that has undergone initial cleaning, null handling, deduplication, and bounding box filtering (e.g., `accidents_cleaned.parquet`).
-- **`processed/`**: Final canonical datasets ready for feature engineering, training, and analysis (e.g., `features.parquet`, `h3_grid.geojson`).
-- **`external/`**: Auxiliary external data sources such as demographic, census, or socioeconomic data used for bias and fairness audits.
+## Directory Layout
+
+```
+data/
+├── development/
+│   └── us_accidents/         # US Kaggle dataset (pipeline testing ONLY)
+│       └── README.md
+│
+├── india/
+│   └── mumbai/
+│       ├── raw/              # Original Mumbai accident CSV/JSON/Parquet
+│       ├── processed/        # Cleaned + H3-mapped intermediate data
+│       └── features/         # Final training feature table
+│
+├── raw/                      # Legacy US raw data (retained for compatibility)
+├── interim/                  # Legacy US interim data
+├── processed/                # Legacy US processed data
+├── external/                 # Auxiliary data (census, demographics)
+└── README.md                 # This file
+```
+
+## Important Notes
+
+- The **US Accidents dataset** is used for development pipeline testing only.
+  It must NOT be used to generate Mumbai/MMR accident-risk scores.
+- When `RISK_REGION=mumbai_mmr`, the system loads data from `data/india/mumbai/`.
+- When `RISK_REGION=development_us`, the system loads data from `data/raw/` (legacy paths).
+- See `configs/regions/` for per-region path configurations.
+
+## Supplying Mumbai Data
+
+Place a CSV, JSON, or Parquet file containing Mumbai accident records into:
+```
+data/india/mumbai/raw/
+```
+
+Required columns: `latitude`, `longitude`, `date`, `time`, `severity`
+
+Optional columns: `accident_type`, `road_name`, `location`, `fatalities`,
+`injuries`, `vehicle_type`, `weather`, `road_condition`
+
+Then run:
+```bash
+python -m src.data.adapters.mumbai_accident_adapter
+```

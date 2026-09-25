@@ -49,6 +49,55 @@ from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+# Sentinel value indicating a cell has no historical data
+_UNKNOWN_CELL_SENTINEL = None
+
+
+def _compute_regional_prior(
+    lookup_map: Dict[str, float],
+    h3_id: str,
+    resolution: int = 8,
+) -> Optional[float]:
+    """Compute a statistical fallback risk from neighboring cells.
+
+    Uses the median risk of cells sharing the same H3 parent (resolution - 2)
+    as a conservative regional prior. Returns None if no neighbors have data.
+
+    Args:
+        lookup_map: Dictionary mapping H3 index to risk score.
+        h3_id: The unknown H3 cell identifier.
+        resolution: H3 resolution of the cells.
+
+    Returns:
+        Median neighbor risk score, or None if no neighbors are available.
+    """
+    try:
+        import h3
+
+        # Get parent cell at coarser resolution
+        parent_res = max(resolution - 2, 0)
+        if hasattr(h3, "cell_to_parent"):
+            parent = h3.cell_to_parent(h3_id, parent_res)
+            children = list(h3.cell_to_children(parent, resolution))
+        elif hasattr(h3, "h3_to_parent"):
+            parent = h3.h3_to_parent(h3_id, parent_res)
+            children = list(h3.h3_to_children(parent, resolution))
+        else:
+            return None
+
+        # Collect risk scores from sibling cells that have data
+        neighbor_risks = [
+            lookup_map[child] for child in children
+            if child in lookup_map and child != h3_id
+        ]
+
+        if neighbor_risks:
+            return float(np.median(neighbor_risks))
+    except Exception:
+        pass
+
+    return None
+
 
 def aggregate_route_risk(
     points: List[Tuple[float, float]],
@@ -58,6 +107,9 @@ def aggregate_route_risk(
     resolution: int = 8,
 ) -> Dict[str, Any]:
     """Aggregate cell-level risk scores along a resampled route into a composite score.
+
+    Unknown cells (no historical data) are tracked separately and reported via
+    data_coverage. They are NOT silently assigned a low-risk score.
 
     Args:
         points: Resampled sequence of (latitude, longitude) coordinate tuples.
@@ -70,11 +122,14 @@ def aggregate_route_risk(
         Dictionary containing:
         - risk_score: Final composite score in [0.0, 1.0].
         - risk_level: Categorical level ('low', 'medium', 'high').
-        - mean_risk: Average point-wise risk score.
+        - mean_risk: Average point-wise risk score (known cells only).
         - peak_risk: 95th percentile peak risk score.
         - fraction_high_risk: Fraction of route points above high_risk_threshold.
-        - per_point_risk: List of risk scores for every resampled point (for UI line styling).
+        - per_point_risk: List of risk scores for every resampled point (null for unknown).
+        - per_point_data_status: List of 'known' or 'insufficient_data' per point.
         - highest_risk_point: Dict with lat, lng, risk_score, and h3_index for the apex hazard.
+        - data_coverage: Fraction of route points with historical risk data [0.0, 1.0].
+        - data_status: 'historical' or 'insufficient_data'.
         - reason: Natural language explanation summarizing primary risk factors.
     """
     if not points:
@@ -85,7 +140,10 @@ def aggregate_route_risk(
             "peak_risk": 0.0,
             "fraction_high_risk": 0.0,
             "per_point_risk": [],
+            "per_point_data_status": [],
             "highest_risk_point": None,
+            "data_coverage": 0.0,
+            "data_status": "insufficient_data",
             "reason": "Empty route points provided.",
         }
 
@@ -115,8 +173,10 @@ def aggregate_route_risk(
     high_threshold = agg_cfg.get("high_risk_threshold", 0.7)
 
     # 1. Map each point to H3 cell and retrieve risk score
-    per_point_risk: List[float] = []
+    per_point_risk: List[Optional[float]] = []
+    per_point_data_status: List[str] = []
     point_metadata: List[Dict[str, Any]] = []
+    known_risks: List[float] = []
 
     # Prepare fast lookup dictionary
     if isinstance(lookup, pd.DataFrame):
@@ -130,37 +190,52 @@ def aggregate_route_risk(
     else:
         lookup_map = lookup
 
-    import hashlib
-
     for idx, (lat, lng) in enumerate(points):
         h3_id = point_to_h3(lat, lng, resolution=resolution)
+
         if h3_id in lookup_map:
             cell_risk = float(lookup_map[h3_id])
+            cell_risk = float(np.clip(cell_risk, 0.0, 1.0))
+            per_point_risk.append(cell_risk)
+            per_point_data_status.append("known")
+            known_risks.append(cell_risk)
         else:
-            # Deterministic spatial hash variance for global road networks
-            hash_val = int(hashlib.md5(f"{h3_id}_{idx // 3}".encode()).hexdigest()[:6], 16)
-            normalized_hash = (hash_val % 1000) / 1000.0  # 0.0 to 1.0
-            
-            # Spatial variance with realistic urban distribution
-            if normalized_hash > 0.88:
-                cell_risk = 0.72 + (normalized_hash - 0.88) * 2.0  # 0.72 - 0.96 High Hazard Bottleneck
-            elif normalized_hash > 0.60:
-                cell_risk = 0.38 + (normalized_hash - 0.60) * 0.9  # 0.38 - 0.63 Medium Risk
+            # Attempt regional prior from neighboring cells
+            prior = _compute_regional_prior(lookup_map, h3_id, resolution)
+            if prior is not None:
+                cell_risk = float(np.clip(prior, 0.0, 1.0))
+                per_point_risk.append(cell_risk)
+                per_point_data_status.append("regional_prior")
+                known_risks.append(cell_risk)
             else:
-                cell_risk = 0.12 + normalized_hash * 0.35          # 0.12 - 0.33 Low Risk
+                # Truly unknown — no data available
+                per_point_risk.append(None)
+                per_point_data_status.append("insufficient_data")
+                cell_risk = None
 
-        cell_risk = float(np.clip(cell_risk, 0.05, 0.98))
-        per_point_risk.append(cell_risk)
-        point_metadata.append(
-            {"lat": lat, "lng": lng, "h3_index": h3_id, "risk_score": cell_risk}
-        )
+        point_metadata.append({
+            "lat": lat,
+            "lng": lng,
+            "h3_index": h3_id,
+            "risk_score": cell_risk,
+            "data_status": per_point_data_status[-1],
+        })
 
-    risk_arr = np.array(per_point_risk, dtype=float)
+    # 2. Compute data coverage
+    total_points = len(per_point_risk)
+    known_count = len(known_risks)
+    data_coverage = known_count / total_points if total_points > 0 else 0.0
 
-    # 2. Compute composite statistics
-    mean_risk = float(np.mean(risk_arr))
-    peak_risk = float(np.percentile(risk_arr, 95))
-    fraction_high = float(np.mean(risk_arr >= high_threshold))
+    # 3. Compute composite statistics using known-data points only
+    if known_risks:
+        risk_arr = np.array(known_risks, dtype=float)
+        mean_risk = float(np.mean(risk_arr))
+        peak_risk = float(np.percentile(risk_arr, 95))
+        fraction_high = float(np.mean(risk_arr >= high_threshold))
+    else:
+        mean_risk = 0.0
+        peak_risk = 0.0
+        fraction_high = 0.0
 
     composite_score = float(
         np.clip(
@@ -170,39 +245,65 @@ def aggregate_route_risk(
         )
     )
 
-    # 3. Categorize Risk Level
-    if composite_score < 0.35:
+    # 4. Categorize Risk Level
+    if data_coverage < 0.3:
+        risk_level = "unknown"
+    elif composite_score < 0.35:
         risk_level = RiskLevel.LOW.value
     elif composite_score < 0.65:
         risk_level = RiskLevel.MEDIUM.value
     else:
         risk_level = RiskLevel.HIGH.value
 
-    # 4. Identify Highest Risk Point
-    max_idx = int(np.argmax(risk_arr))
-    highest_risk_point = point_metadata[max_idx]
+    # 5. Identify Highest Risk Point
+    if known_risks:
+        # Find max among all points with data
+        max_risk_val = -1.0
+        max_idx = 0
+        for i, meta in enumerate(point_metadata):
+            if meta["risk_score"] is not None and meta["risk_score"] > max_risk_val:
+                max_risk_val = meta["risk_score"]
+                max_idx = i
+        highest_risk_point = point_metadata[max_idx]
+    else:
+        highest_risk_point = None
 
-    # 5. Synthesize Human-Readable Explanation
-    if fraction_high > 0.25:
+    # 6. Data status
+    data_status = "historical" if data_coverage >= 0.3 else "insufficient_data"
+
+    # 7. Synthesize Human-Readable Explanation
+    if data_coverage < 0.3:
         reason = (
-            f"High accident corridor: {fraction_high * 100:.1f}% of this route passes through "
-            f"statistically dangerous intersection zones (peak risk {peak_risk:.2f})."
+            f"Insufficient historical data: only {data_coverage * 100:.0f}% of this route "
+            f"has historical accident records. Risk estimates may be unreliable."
+        )
+    elif fraction_high > 0.25:
+        reason = (
+            f"High historical accident corridor: {fraction_high * 100:.1f}% of this route passes through "
+            f"statistically high-risk zones (peak risk {peak_risk:.2f}). "
+            f"Data coverage: {data_coverage * 100:.0f}%."
         )
     elif peak_risk >= high_threshold:
         reason = (
-            f"Moderate general route with an isolated severe hazard bottleneck near "
-            f"coordinate ({highest_risk_point['lat']:.4f}, {highest_risk_point['lng']:.4f}) with peak risk {peak_risk:.2f}."
+            f"Moderate general route with an isolated severe historical hotspot near "
+            f"coordinate ({highest_risk_point['lat']:.4f}, {highest_risk_point['lng']:.4f}) "
+            f"with peak risk {peak_risk:.2f}. Data coverage: {data_coverage * 100:.0f}%."
         )
     elif mean_risk > 0.40:
         reason = (
-            f"Consistently elevated traffic collision density across intermediate arterial segments "
-            f"(mean risk: {mean_risk:.2f})."
+            f"Consistently elevated historical collision density across intermediate segments "
+            f"(mean risk: {mean_risk:.2f}). Data coverage: {data_coverage * 100:.0f}%."
         )
     else:
         reason = (
-            "Well-regulated driving corridor with minimal historical collision hotspots "
-            "and favorable road infrastructure."
+            f"Lower historical collision density along this corridor. "
+            f"Data coverage: {data_coverage * 100:.0f}%."
         )
+
+    # Convert None risk values to a serializable form for per_point_risk
+    serialized_per_point = [
+        round(r, 4) if r is not None else None for r in per_point_risk
+    ]
 
     return {
         "risk_score": round(composite_score, 4),
@@ -210,7 +311,10 @@ def aggregate_route_risk(
         "mean_risk": round(mean_risk, 4),
         "peak_risk": round(peak_risk, 4),
         "fraction_high_risk": round(fraction_high, 4),
-        "per_point_risk": [round(r, 4) for r in per_point_risk],
+        "per_point_risk": serialized_per_point,
+        "per_point_data_status": per_point_data_status,
         "highest_risk_point": highest_risk_point,
+        "data_coverage": round(data_coverage, 4),
+        "data_status": data_status,
         "reason": reason,
     }

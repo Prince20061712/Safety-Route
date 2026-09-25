@@ -1,4 +1,4 @@
-"""Pytest shared test fixtures for Smart Route Risk Advisor test suite."""
+"""Pytest shared test fixtures for SafeRoute test suite."""
 
 from __future__ import annotations
 
@@ -16,8 +16,61 @@ logger = get_logger(__name__)
 
 @pytest.fixture
 def sample_config() -> Dict[str, Any]:
-    """Provide standard testing configuration dictionary."""
+    """Provide standard testing configuration dictionary (Mumbai/MMR)."""
     return {
+        "region": {
+            "name": "mumbai_mmr",
+            "display_name": "Mumbai Metropolitan Region",
+            "country": "India",
+        },
+        "paths": {
+            "raw_dir": "data/india/mumbai/raw",
+            "interim_dir": "data/india/mumbai/processed",
+            "processed_dir": "data/india/mumbai/processed",
+            "features_dir": "data/india/mumbai/features",
+            "models_dir": "models_store/mumbai_mmr",
+            "reports_dir": "reports/mumbai_mmr",
+        },
+        "grid": {
+            "h3_resolution": 8,
+        },
+        "bbox": {
+            "north": 19.2750,
+            "south": 18.8900,
+            "east": 73.0500,
+            "west": 72.7500,
+        },
+        "model": {
+            "target": "accident_count",
+            "spatial_cv_folds": 3,
+        },
+        "risk_aggregation": {
+            "weight_mean": 0.5,
+            "weight_peak": 0.3,
+            "weight_fraction": 0.2,
+            "high_risk_threshold": 0.7,
+        },
+        "api": {
+            "host": "0.0.0.0",
+            "port": 8000,
+        },
+        "dataset": {
+            "source": "test_fixture",
+            "limitations": ["Test data only"],
+        },
+    }
+
+
+@pytest.fixture
+def sample_config_us() -> Dict[str, Any]:
+    """Provide US development testing configuration dictionary."""
+    return {
+        "region": {
+            "name": "development_us",
+            "display_name": "US Development (San Francisco)",
+            "country": "United States",
+            "is_development": True,
+        },
         "paths": {
             "raw_dir": "data/raw",
             "interim_dir": "data/interim",
@@ -53,8 +106,47 @@ def sample_config() -> Dict[str, Any]:
 
 
 @pytest.fixture
+def sample_raw_mumbai_df() -> pd.DataFrame:
+    """Provide synthetic Mumbai accident records for testing."""
+    data = {
+        "latitude": [19.0760, 19.0544, 19.1136, 19.0200, 19.0760],  # Contains duplicate
+        "longitude": [72.8777, 72.8405, 72.8697, 72.8463, 72.8777],
+        "date": [
+            "2023-01-15",
+            "2023-02-20",
+            "2023-03-10",
+            "2023-04-05",
+            "2023-01-15",
+        ],
+        "time": [
+            "08:30:00",
+            "17:45:00",
+            "23:15:00",
+            "03:00:00",
+            "08:30:00",
+        ],
+        "severity": ["injury", "fatal", "grievous_injury", "minor", "injury"],
+        "road_name": [
+            "SV Road",
+            "Western Express Highway",
+            "LBS Marg",
+            "Eastern Express Highway",
+            "SV Road",
+        ],
+        "location": [
+            "Bandra West",
+            "Andheri East",
+            "Powai",
+            "Chembur",
+            "Bandra West",
+        ],
+    }
+    return pd.DataFrame(data)
+
+
+@pytest.fixture
 def sample_raw_df() -> pd.DataFrame:
-    """Provide synthetic raw accident records according to Kaggle dataset schema."""
+    """Provide synthetic raw US accident records according to Kaggle dataset schema."""
     data = {
         "ID": ["A-1", "A-2", "A-3", "A-4", "A-1"],  # Contains duplicate A-1
         "Severity": [2, 3, 4, 1, 2],
@@ -89,29 +181,29 @@ def sample_raw_df() -> pd.DataFrame:
 
 @pytest.fixture
 def sample_features_df() -> pd.DataFrame:
-    """Provide synthetic canonical feature matrix for model testing."""
+    """Provide synthetic canonical feature matrix for model testing (Mumbai H3 cells)."""
     h3_cells = [
-        "8828308281fffff",
-        "8828308283fffff",
-        "8828308285fffff",
-        "8828308287fffff",
-        "8828308289fffff",
-        "882830828bfffff",
+        "886a94a601fffff",
+        "886a94a603fffff",
+        "886a94a605fffff",
+        "886a94a607fffff",
+        "886a94a609fffff",
+        "886a94a60bfffff",
     ]
     data = {
         "road_length_m": [1200.0, 3500.0, 800.0, 2400.0, 1500.0, 900.0],
         "junction_count": [2, 6, 1, 4, 3, 1],
         "signal_count": [3, 8, 0, 5, 2, 1],
-        "avg_speed_limit": [25.0, 35.0, 25.0, 30.0, 25.0, 25.0],
+        "avg_speed_limit": [40.0, 60.0, 40.0, 50.0, 40.0, 40.0],
         "highway_ratio": [0.1, 0.4, 0.0, 0.2, 0.0, 0.0],
         "arterial_ratio": [0.4, 0.4, 0.2, 0.5, 0.3, 0.2],
         "residential_ratio": [0.5, 0.2, 0.8, 0.3, 0.7, 0.8],
         "accident_count": [1, 14, 0, 8, 3, 0],
         "severity_weighted_count": [2.0, 35.0, 0.0, 18.0, 6.0, 0.0],
         "avg_severity": [2.0, 2.5, 0.0, 2.25, 2.0, 0.0],
-        "lat": [37.7749, 37.7833, 37.7900, 37.7500, 37.7600, 37.7700],
-        "lng": [-122.4194, -122.4167, -122.4000, -122.4500, -122.4300, -122.4400],
-        "parent_h3": ["85283083fffffff"] * 3 + ["85283087fffffff"] * 3,
+        "lat": [19.0760, 19.0544, 19.1136, 19.0200, 19.0400, 19.0600],
+        "lng": [72.8777, 72.8405, 72.8697, 72.8463, 72.8550, 72.8650],
+        "parent_h3": ["856a94a7fffffff"] * 3 + ["856a94a3fffffff"] * 3,
     }
     df = pd.DataFrame(data, index=h3_cells)
     df.index.name = "h3_index"

@@ -1,4 +1,4 @@
-"""Pydantic request validation schemas for Smart Route Risk Advisor API."""
+"""Pydantic request validation schemas for SafeRoute API."""
 
 from __future__ import annotations
 
@@ -19,19 +19,19 @@ class Coordinate(BaseModel):
         ge=-90.0,
         le=90.0,
         description="Latitude coordinate in decimal degrees [-90.0, 90.0].",
-        examples=[37.7749],
+        examples=[19.0760],
     )
     lng: float = Field(
         ...,
         ge=-180.0,
         le=180.0,
         description="Longitude coordinate in decimal degrees [-180.0, 180.0].",
-        examples=[-122.4194],
+        examples=[72.8777],
     )
 
 
 class RouteRequest(BaseModel):
-    """Payload schema for querying routes and evaluating safety risk."""
+    """Payload schema for querying routes and evaluating historical accident risk."""
 
     origin: Coordinate = Field(
         ...,

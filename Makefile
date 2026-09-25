@@ -1,26 +1,42 @@
-.PHONY: install pipeline train api test clean
+.PHONY: install pipeline pipeline-mumbai train train-mumbai ingest-mumbai api test clean
 
 install:
 	pip install --upgrade pip
 	pip install -r requirements.txt
 	pip install -e .
 
-pipeline:
-	python -m src.data.download
-	python -m src.data.clean
-	python -m src.features.build_features
-	python -m src.models.train_xgboost
-	python -m src.models.predict
+VENV := $(shell if [ -d ".venv" ]; then echo ".venv/bin/"; fi)
+PYTHON := $(VENV)python3
+UVICORN := $(VENV)uvicorn
+PYTEST := $(VENV)pytest
 
+# Legacy US development pipeline
+pipeline:
+	$(PYTHON) -m src.data.download
+	$(PYTHON) -m src.data.clean
+	$(PYTHON) -m src.features.build_features
+	$(PYTHON) -m src.models.train_xgboost
+	$(PYTHON) -m src.models.predict
+
+# Mumbai/MMR pipeline
+ingest-mumbai:
+	$(PYTHON) -m src.data.adapters.mumbai_accident_adapter
+
+train-mumbai:
+	$(PYTHON) -m src.models.train_mumbai --region mumbai_mmr
+
+pipeline-mumbai: ingest-mumbai train-mumbai
+
+# Legacy US training
 train:
-	python -m src.models.train_xgboost
-	python -m src.models.predict
+	$(PYTHON) -m src.models.train_xgboost
+	$(PYTHON) -m src.models.predict
 
 api:
-	uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+	RISK_REGION=mumbai_mmr $(UVICORN) api.main:app --host 0.0.0.0 --port 8000 --reload
 
 test:
-	pytest tests/ -v
+	$(PYTEST) tests/ -v
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Smart Route Risk Advisor | AI Safety Navigation</title>
-  <meta name="description" content="ML-powered historical accident risk estimation and safety vs. ETA tradeoff navigation advisor.">
+  <title>SafeRoute — Historical Accident Risk Navigator | Mumbai</title>
+  <meta name="description" content="ML-powered historical accident risk estimation for Mumbai Metropolitan Region. Analyze driving routes based on spatial collision data and road infrastructure.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🛡️</text></svg>">
 
   <!-- Modern Google Fonts: Inter & Outfit -->
@@ -22,9 +22,9 @@
     <div class="brand-wrapper">
       <div class="brand-icon">🛡️</div>
       <div>
-        <h1 class="brand-title" style="font-size: 18px; margin: 0;">Smart Route Risk Advisor</h1>
+        <h1 class="brand-title" style="font-size: 18px; margin: 0;">SafeRoute</h1>
       </div>
-      <span class="brand-tag">AIML v1.0</span>
+      <span class="brand-tag" id="region-badge">Mumbai MMR</span>
     </div>
 
     <div class="header-status">
@@ -37,9 +37,19 @@
   <!-- Notice Banner -->
   <div class="config-banner" id="config-banner" style="display: none;">
     <div>
-      ℹ️ <b>Active Mode:</b> Interactive mapping powered with safety risk scoring.
+      ℹ️ <b>Active Mode:</b> Interactive mapping powered with historical accident risk scoring.
     </div>
     <button class="banner-close" onclick="document.getElementById('config-banner').style.display='none'">✕</button>
+  </div>
+
+  <!-- Disclaimer Banner -->
+  <div class="disclaimer-banner" id="disclaimer-banner">
+    <div>
+      ⚖️ <b>Disclaimer:</b> Risk scores are <em>historical estimates</em> based on past accident data and road features.
+      They are <b>not real-time safety predictions</b> and do <b>not guarantee</b> route safety.
+      Always exercise standard driving caution.
+    </div>
+    <button class="banner-close" onclick="document.getElementById('disclaimer-banner').style.display='none'">✕</button>
   </div>
 
   <!-- Main Dual-Pane Application Container -->
@@ -51,7 +61,7 @@
 
       <!-- Floating Map Legend -->
       <div class="map-floating-legend">
-        <div class="legend-title">Historical Collision Risk</div>
+        <div class="legend-title">Historical Accident Risk</div>
         <div class="legend-items">
           <div class="legend-item">
             <span class="legend-color-box legend-low"></span>
@@ -64,6 +74,10 @@
           <div class="legend-item">
             <span class="legend-color-box legend-high"></span>
             <span>High (&ge; 0.65)</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-color-box legend-unknown"></span>
+            <span>No Data</span>
           </div>
         </div>
       </div>
@@ -85,8 +99,8 @@
               type="text" 
               id="origin-input" 
               class="form-input" 
-              placeholder="e.g. Times Square, NY or Bandra West, Mumbai" 
-              value="Times Square, New York"
+              placeholder="e.g. Bandra West, Mumbai or CST Station" 
+              value="Bandra West, Mumbai"
             >
           </div>
         </div>
@@ -99,23 +113,23 @@
               type="text" 
               id="dest-input" 
               class="form-input" 
-              placeholder="e.g. Central Park, NY or Juhu, Mumbai" 
-              value="Central Park, New York"
+              placeholder="e.g. Juhu Beach, Mumbai or Andheri Station" 
+              value="Juhu Beach, Mumbai"
             >
           </div>
         </div>
 
-        <!-- Real World City Presets -->
+        <!-- Mumbai City Presets -->
         <div class="presets-container">
-          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">City Presets:</span>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Times Square, New York', 'Central Park, New York')">🗽 NYC: Times Sq → Central Pk</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Bandra West, Mumbai', 'Juhu Beach, Mumbai')">🇮🇳 Mumbai: Bandra → Juhu</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('37.7749, -122.4194', '37.8080, -122.4177')">🌉 SF: Downtown → Wharf</button>
-          <button type="button" class="preset-chip" onclick="setPresetAddress('Big Ben, London', 'Tower Bridge, London')">🇬🇧 London: Big Ben → Tower Br</button>
+          <span style="font-size: 11px; color: var(--text-muted); align-self: center;">Route Presets:</span>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Bandra West, Mumbai', 'Juhu Beach, Mumbai')">🇮🇳 Bandra → Juhu</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('CST Station, Mumbai', 'Dadar Station, Mumbai')">🚉 CST → Dadar</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Andheri Station, Mumbai', 'Borivali Station, Mumbai')">🚃 Andheri → Borivali</button>
+          <button type="button" class="preset-chip" onclick="setPresetAddress('Gateway of India, Mumbai', 'Worli Sea Link, Mumbai')">🌊 Gateway → Worli</button>
         </div>
 
         <button type="button" id="btn-search" class="btn-primary" onclick="runSearch()">
-          ⚡ Compute Route Safety Risk
+          ⚡ Analyze Historical Risk
         </button>
       </div>
 
@@ -139,7 +153,7 @@
 
         <div id="routes-list">
           <div class="state-container">
-            <p>Click "Compute Route Safety Risk" to analyze alternative corridors.</p>
+            <p>Click "Analyze Historical Risk" to evaluate alternative corridors.</p>
           </div>
         </div>
       </div>
@@ -159,11 +173,11 @@
     };
   </script>
 
-  <!-- Application Logic Scripts (v=2.1 Cache Busting) -->
-  <script src="js/api_client.js?v=2.1"></script>
-  <script src="js/route_renderer.js?v=2.1"></script>
-  <script src="js/ui.js?v=2.1"></script>
-  <script src="js/map.js?v=2.1"></script>
+  <!-- Application Logic Scripts (v=3.1 Cache Busting) -->
+  <script src="js/api_client.js?v=3.1"></script>
+  <script src="js/route_renderer.js?v=3.1"></script>
+  <script src="js/ui.js?v=3.1"></script>
+  <script src="js/map.js?v=3.1"></script>
 
   <!-- Google Maps JavaScript API SDK -->
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpgvr7co82pYYNVAKVdSshrcLKYcn9syI&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>

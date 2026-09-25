@@ -1,0 +1,22 @@
+{
+  "region": "mumbai_mmr",
+  "display_name": "Mumbai Metropolitan Region",
+  "model_type": "XGBoost Poisson Regression",
+  "h3_resolution": 8,
+  "training_date": "2026-09-25T10:37:26.415613",
+  "bbox": {
+    "north": 19.275,
+    "south": 18.89,
+    "east": 73.05,
+    "west": 72.75
+  },
+  "n_cells": 2022,
+  "total_accidents": 1500,
+  "metrics": {
+    "MAE": 0.146,
+    "RMSE": 0.5166,
+    "Poisson_Deviance": 0.1628,
+    "PR_AUC": 0.0,
+    "Top10_Recall": 0.0
+  }
+}

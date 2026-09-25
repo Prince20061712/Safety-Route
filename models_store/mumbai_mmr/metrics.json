@@ -1,0 +1,23 @@
+{
+  "region": "mumbai_mmr",
+  "dataset": "mumbai_accidents",
+  "model": "xgboost",
+  "objective": "count:poisson",
+  "features": [
+    "road_length_m",
+    "junction_count",
+    "signal_count",
+    "avg_speed_limit",
+    "highway_ratio",
+    "arterial_ratio",
+    "residential_ratio"
+  ],
+  "n_training_cells": 2022,
+  "n_accident_cells": 131,
+  "total_accidents": 1500,
+  "MAE": 0.146,
+  "RMSE": 0.5166,
+  "Poisson_Deviance": 0.1628,
+  "PR_AUC": 0.0,
+  "Top10_Recall": 0.0
+}

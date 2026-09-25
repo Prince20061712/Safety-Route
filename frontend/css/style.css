@@ -612,3 +612,60 @@ body {
     grid-template-rows: 50vh 50vh;
   }
 }
+
+/* Disclaimer Banner */
+.disclaimer-banner {
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  padding: 8px 16px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.5;
+}
+
+.disclaimer-banner em {
+  color: #60a5fa;
+}
+
+/* Unknown/No-Data Legend Color */
+.legend-unknown {
+  background-color: #6b7280;
+}
+
+/* Route card in insufficient-data state */
+.route-card.data-insufficient {
+  border-color: rgba(107, 114, 128, 0.3);
+  opacity: 0.85;
+}
+
+.route-card.data-insufficient:hover {
+  border-color: rgba(107, 114, 128, 0.5);
+}
+
+/* Unknown risk tag */
+.tag-unknown {
+  background: rgba(107, 114, 128, 0.15);
+  color: #9ca3af;
+  border: 1px solid rgba(107, 114, 128, 0.3);
+}
+
+/* Data coverage indicator in route meta */
+.data-coverage-item {
+  color: #60a5fa;
+}
+
+/* Insufficient data notice on route card */
+.data-notice {
+  font-size: 11px;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+

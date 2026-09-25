@@ -1,0 +1,56 @@
+# Region Configuration: Mumbai Metropolitan Region (MMR), India
+# Primary deployment region for SafeRoute
+
+region:
+  name: "mumbai_mmr"
+  display_name: "Mumbai Metropolitan Region"
+  country: "India"
+  risk_type: "historical_accident_risk"
+
+paths:
+  raw_dir: "data/india/mumbai/raw"
+  interim_dir: "data/india/mumbai/processed"
+  processed_dir: "data/india/mumbai/processed"
+  features_dir: "data/india/mumbai/features"
+  models_dir: "models_store/mumbai_mmr"
+  reports_dir: "reports/mumbai_mmr"
+
+grid:
+  h3_resolution: 8
+
+# Mumbai Metropolitan Region bounding box
+# Covers: South Mumbai to Thane, Navi Mumbai to Borivali
+bbox:
+  north: 19.2750
+  south: 18.8900
+  east: 73.0500
+  west: 72.7500
+
+model:
+  target: "accident_count"
+  spatial_cv_folds: 5
+  algorithm: "xgboost"
+  objective: "count:poisson"
+
+risk_aggregation:
+  weight_mean: 0.5
+  weight_peak: 0.3
+  weight_fraction: 0.2
+  high_risk_threshold: 0.7
+
+api:
+  host: "0.0.0.0"
+  port: 8000
+
+# Dataset metadata (to be updated when real data is supplied)
+dataset:
+  source: "pending"
+  license: "pending"
+  date_range: "pending"
+  record_count: 0
+  limitations:
+    - "Dataset not yet supplied — system operates in degraded mode"
+    - "Historical data does not represent real-time conditions"
+    - "Accident reporting may be incomplete in certain areas"
+    - "OSM coverage varies across Mumbai wards"
+    - "Risk estimates are not safety guarantees"

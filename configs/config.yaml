@@ -1,3 +1,14 @@
+# SafeRoute — Primary Configuration
+#
+# This file provides default settings. Region-specific overrides are loaded
+# from configs/regions/{RISK_REGION}.yaml based on the RISK_REGION env var.
+#
+# Default region: mumbai_mmr
+
+# Default active region (overridden by RISK_REGION env var)
+active_region: "mumbai_mmr"
+
+# Legacy paths (used by development_us region)
 paths:
   raw_dir: "data/raw"
   interim_dir: "data/interim"

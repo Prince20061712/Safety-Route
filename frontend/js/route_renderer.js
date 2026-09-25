@@ -1,5 +1,5 @@
 /**
- * Smart Route Risk Advisor - Google Maps Route Renderer
+ * SafeRoute — Google Maps Route Renderer
  * Renders colored safety risk polylines, start/end markers, and interactive InfoWindows
  * on the official Google Maps API instance.
  */
@@ -8,6 +8,7 @@ const RISK_COLORS = {
   low: "#22c55e",
   medium: "#f59e0b",
   high: "#ef4444",
+  unknown: "#6b7280",
 };
 
 let activeGooglePolylines = [];
@@ -43,27 +44,53 @@ const RouteRenderer = {
         return latLng;
       });
 
-      const strokeColor = RISK_COLORS[route.risk_level] || "#3b82f6";
+      const riskLevel = (route.risk_level || "unknown").toLowerCase();
+      const strokeColor = RISK_COLORS[riskLevel] || RISK_COLORS["unknown"];
       const isRec = Boolean(route.is_recommended);
+      const isUnknown = riskLevel === "unknown";
 
       const polyline = new google.maps.Polyline({
         path: path,
         geodesic: true,
         strokeColor: strokeColor,
-        strokeOpacity: isRec ? 0.95 : 0.65,
+        strokeOpacity: isRec ? 0.95 : (isUnknown ? 0.50 : 0.65),
         strokeWeight: isRec ? 6 : 4,
         zIndex: isRec ? 10 : 1,
         map: map,
       });
 
+      // Add dashed pattern for unknown-data routes
+      if (isUnknown) {
+        polyline.setOptions({
+          strokeOpacity: 0,
+          icons: [{
+            icon: {
+              path: 'M 0,-1 0,1',
+              strokeOpacity: 0.6,
+              strokeColor: strokeColor,
+              scale: 3,
+            },
+            offset: '0',
+            repeat: '12px',
+          }],
+        });
+      }
+
       const durationMin = Math.round(route.eta_sec / 60);
       const distanceKm = (route.distance_m / 1000).toFixed(1);
+      const riskScoreDisplay = route.risk_score !== null
+        ? `${(route.risk_score * 100).toFixed(0)}/100 (${riskLevel.toUpperCase()})`
+        : "Insufficient Data";
+      const dataCoverage = route.data_coverage !== undefined
+        ? `${(route.data_coverage * 100).toFixed(0)}%`
+        : "—";
 
       const infoContent = `
         <div style="font-family: 'Inter', sans-serif; color: #111827; padding: 6px; max-width: 260px;">
           <div style="font-size: 14px; font-weight: 700; margin-bottom: 4px;">${route.summary}</div>
           <div style="font-size: 12px; margin-bottom: 6px;">
-            <b>Safety Risk:</b> <span style="color: ${strokeColor}; font-weight: 700;">${(route.risk_score * 100).toFixed(0)}/100 (${route.risk_level.toUpperCase()})</span><br>
+            <b>Historical Risk:</b> <span style="color: ${strokeColor}; font-weight: 700;">${riskScoreDisplay}</span><br>
+            <b>Data Coverage:</b> ${dataCoverage}<br>
             <b>Duration:</b> ${durationMin} min | <b>Distance:</b> ${distanceKm} km
           </div>
           <div style="font-size: 11px; color: #4b5563; border-top: 1px solid #e5e7eb; padding-top: 4px;">
@@ -150,7 +177,7 @@ const RouteRenderer = {
               strokeColor: "#ffffff",
               strokeWeight: 2,
             },
-            title: `Apex Hazard Hotspot (Risk: ${firstRoute.highest_risk_point.risk_score.toFixed(2)})`,
+            title: `Apex Historical Hotspot (Risk: ${firstRoute.highest_risk_point.risk_score.toFixed(2)})`,
           });
           activeGoogleMarkers.push(hazardMarker);
         }

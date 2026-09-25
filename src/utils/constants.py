@@ -16,6 +16,7 @@ class RiskLevel(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+    UNKNOWN = "unknown"
 
 
 class RoadType(str, Enum):
@@ -32,6 +33,7 @@ RISK_COLORS: Dict[str, str] = {
     "low": "#22c55e",
     "medium": "#f59e0b",
     "high": "#ef4444",
+    "unknown": "#6b7280",
 }
 
 # Default spatial and interpolation constants

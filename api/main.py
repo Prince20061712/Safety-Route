@@ -1,160 +1,168 @@
-"""Smart Route Risk Advisor - FastAPI Application Entry Point.
+"""SafeRoute FastAPI Application.
 
-═══════════════════════════════════════════════════════════════════════════════
-API SERVER STARTUP CHECKLIST
-═══════════════════════════════════════════════════════════════════════════════
-1. [x] Read configuration from configs/config.yaml.
-2. [x] Pre-load spatial risk lookup table (models_store/risk_lookup_table.parquet)
-       into memory (app.state.risk_lookup) during lifespan startup.
-3. [x] Pre-load trained XGBoost model and feature scaler for on-demand SHAP attribution.
-4. [x] Configure Cross-Origin Resource Sharing (CORS) allowing frontend origins (localhost:5500).
-5. [x] Mount modular endpoint routers:
-       - /health           (System health and model status)
-       - /routes           (Driving route generation and risk evaluation)
-       - /risk/cell/{h3_id} (Micro-spatial cell safety risk and SHAP explanation)
-6. [x] Verify OpenAPI docs availability at /docs and /redoc.
+Initializes the API, loads the regional risk model and lookup table,
+and serves route safety evaluation and risk analysis endpoints.
 """
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncGenerator
 
+import pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import pandas as pd
 
 from api.routes import health, risk_api, routes_api
-from src.utils.io_utils import load_config, load_pickle, read_parquet
+from api.services.risk_service import RiskService
+from api.services.route_service import RouteService
+from src.utils.io_utils import (
+    get_active_region,
+    load_effective_config,
+    load_pickle,
+    read_parquet,
+)
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application lifespan manager: pre-loads artifacts on startup and cleans up on shutdown."""
-    logger.info("Initializing Smart Route Risk Advisor API Server...")
+async def lifespan(app: FastAPI):
+    """Application lifespan handler: load models and lookup tables at startup."""
+    logger.info("═══════════════════════════════════════════════════")
+    logger.info("  SafeRoute — Historical Accident Risk API Startup")
+    logger.info("═══════════════════════════════════════════════════")
 
-    # 1. Load System Configuration
-    try:
-        config = load_config()
-        app.state.config = config
-        logger.info("Loaded system configuration successfully.")
-    except Exception as exc:
-        logger.warning(f"Could not load configs/config.yaml: {exc}. Using empty defaults.")
-        app.state.config = {}
+    # Determine active region
+    region = get_active_region()
+    logger.info(f"Active region: {region}")
 
-    # 2. Load Precomputed Risk Lookup Table
-    models_dir = Path(app.state.config.get("paths", {}).get("models_dir", "models_store"))
+    # Load effective config (base + region overrides)
+    config = load_effective_config(region)
+    app.state.config = config
+    app.state.region = region
+
+    models_dir = Path(config.get("paths", {}).get("models_dir", "models_store"))
+    logger.info(f"Models directory: {models_dir}")
+
+    # ── Load Risk Lookup Table ──────────────────────────────────────────────
+    lookup_df = pd.DataFrame()
     lookup_path = models_dir / "risk_lookup_table.parquet"
-
     if lookup_path.exists():
         try:
             lookup_df = read_parquet(lookup_path)
-            if "h3_index" in lookup_df.columns:
-                lookup_df = lookup_df.set_index("h3_index")
-            app.state.risk_lookup = lookup_df
             logger.info(
-                f"Successfully loaded risk lookup table with {len(lookup_df):,} spatial cells."
+                f"✓ Loaded risk lookup table: {len(lookup_df):,} cells from {lookup_path}"
             )
         except Exception as exc:
-            logger.error(f"Failed to read risk lookup table from {lookup_path}: {exc}")
-            app.state.risk_lookup = pd.DataFrame()
+            logger.warning(f"Failed to load risk lookup table: {exc}")
     else:
         logger.warning(
             f"Risk lookup table not found at {lookup_path}. "
-            "Please run 'python -m src.models.predict' to generate the lookup table."
+            f"Operating in degraded mode — no historical risk data available. "
+            f"Train a model for region '{region}' to enable full functionality."
         )
-        app.state.risk_lookup = pd.DataFrame()
 
-    # 3. Load Trained Model & Scaler for Explainability
-    model_path = models_dir / "xgboost_risk_v1.pkl"
+    app.state.risk_lookup = lookup_df
+
+    # ── Load Model and Scaler ───────────────────────────────────────────────
+    model = None
+    scaler = None
+    features = None
+
+    model_path = models_dir / "xgboost_model.pkl"
     scaler_path = models_dir / "scaler.pkl"
 
-    if model_path.exists() and scaler_path.exists():
+    if model_path.exists():
         try:
-            app.state.model = load_pickle(model_path)
-            app.state.scaler = load_pickle(scaler_path)
-            logger.info("Loaded trained XGBoost model and scaler into application state.")
+            model = load_pickle(model_path)
+            logger.info(f"✓ Loaded XGBoost model from {model_path}")
         except Exception as exc:
-            logger.warning(f"Could not load model or scaler: {exc}")
-            app.state.model = None
-            app.state.scaler = None
-    else:
-        app.state.model = None
-        app.state.scaler = None
+            logger.warning(f"Failed to load model: {exc}")
 
-    # 4. Load Features Matrix
-    proc_dir = Path(app.state.config.get("paths", {}).get("processed_dir", "data/processed"))
-    feat_path = proc_dir / "features.parquet"
-    if feat_path.exists():
+    if scaler_path.exists():
         try:
-            feat_df = read_parquet(feat_path)
-            if "h3_index" in feat_df.columns:
-                feat_df = feat_df.set_index("h3_index")
-            app.state.features = feat_df
-            logger.info("Loaded canonical feature matrix into application state.")
+            scaler = load_pickle(scaler_path)
+            logger.info(f"✓ Loaded feature scaler from {scaler_path}")
         except Exception as exc:
-            logger.warning(f"Could not load features matrix: {exc}")
-            app.state.features = None
-    else:
-        app.state.features = None
+            logger.warning(f"Failed to load scaler: {exc}")
 
-    logger.info("API Server startup complete. Ready to receive requests.")
+    features_path = models_dir / "features.parquet"
+    if not features_path.exists():
+        # Try region-specific features dir
+        features_dir = Path(config.get("paths", {}).get("features_dir", ""))
+        if features_dir.exists():
+            for candidate in ["mumbai_training.parquet", "features.parquet"]:
+                candidate_path = features_dir / candidate
+                if candidate_path.exists():
+                    features_path = candidate_path
+                    break
+
+    if features_path.exists():
+        try:
+            features = read_parquet(features_path)
+            if "h3_index" in features.columns:
+                features = features.set_index("h3_index")
+            logger.info(f"✓ Loaded feature matrix ({len(features)} cells)")
+        except Exception as exc:
+            logger.warning(f"Failed to load features: {exc}")
+
+    app.state.model = model
+    app.state.scaler = scaler
+    app.state.features = features
+
+    # ── Initialize Services ─────────────────────────────────────────────────
+    app.state.risk_service = RiskService(
+        risk_lookup_df=lookup_df,
+        model=model,
+        scaler=scaler,
+        features_df=features,
+        region=region,
+    )
+    app.state.route_service = RouteService(
+        risk_lookup_df=lookup_df,
+        config=config,
+    )
+
+    region_display = config.get("region", {}).get(
+        "display_name", region.replace("_", " ").title()
+    )
+    logger.info(f"═══════════════════════════════════════════════════")
+    logger.info(f"  Region: {region_display}")
+    logger.info(f"  Risk cells loaded: {len(lookup_df):,}")
+    logger.info(f"  Model loaded: {'✓' if model else '✗ (degraded mode)'}")
+    logger.info(f"  Status: {'READY' if len(lookup_df) > 0 else 'DEGRADED — No training data'}")
+    logger.info(f"═══════════════════════════════════════════════════")
+
     yield
 
-    logger.info("Shutting down Smart Route Risk Advisor API Server...")
+    logger.info("SafeRoute API shutdown complete.")
 
 
-# Create FastAPI application instance
 app = FastAPI(
-    title="Smart Route Risk Advisor API",
-    description="ML-powered historical accident risk estimation and tradeoff navigation engine.",
-    version="1.0.0",
+    title="SafeRoute — Historical Accident Risk API",
+    description=(
+        "AI/ML-powered historical accident risk analysis and safe route evaluation "
+        "for Mumbai Metropolitan Region. Estimates collision risk based on spatial "
+        "accident data, road network infrastructure features, and XGBoost Poisson model."
+    ),
+    version="2.0.0",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
 )
 
-# Configure Cross-Origin Resource Sharing (CORS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5500",
-        "http://127.0.0.1:5500",
-        "http://localhost:3000",
-        "http://localhost:8000",
-        "*",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mount endpoint routers
+# Register route handlers
 app.include_router(health.router)
-app.include_router(routes_api.router)
 app.include_router(risk_api.router)
-
-
-@app.get("/", include_in_schema=False)
-async def root_info() -> dict:
-    """Root endpoint redirecting to interactive documentation."""
-    return {
-        "service": "Smart Route Risk Advisor API",
-        "status": "online",
-        "documentation": "/docs",
-    }
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    cfg = load_config()
-    api_cfg = cfg.get("api", {})
-    host = api_cfg.get("host", "0.0.0.0")
-    port = int(api_cfg.get("port", 8000))
-
-    uvicorn.run("api.main:app", host=host, port=port, reload=True)
+app.include_router(routes_api.router)

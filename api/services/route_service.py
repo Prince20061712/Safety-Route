@@ -1,4 +1,4 @@
-"""Service layer orchestrating Google Maps routing, polyline resampling, risk aggregation, and ranking."""
+"""Service layer orchestrating routing, polyline resampling, risk aggregation, and ranking."""
 
 from __future__ import annotations
 
@@ -96,6 +96,8 @@ class RouteService:
                 "distance_m": r.get("distance_m", 0),
                 "risk_score": risk_analysis["risk_score"],
                 "risk_level": risk_analysis["risk_level"],
+                "data_coverage": risk_analysis.get("data_coverage", 0.0),
+                "data_status": risk_analysis.get("data_status", "historical"),
                 "reason": risk_analysis["reason"],
                 "per_point_risk": risk_analysis["per_point_risk"],
                 "highest_risk_point": risk_analysis["highest_risk_point"],

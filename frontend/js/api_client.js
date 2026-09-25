@@ -1,5 +1,5 @@
 /**
- * Smart Route Risk Advisor - API Client
+ * SafeRoute — API Client
  * Handles communication with the FastAPI backend service.
  */
 
@@ -7,7 +7,7 @@ const API_BASE_URL = "http://localhost:8000";
 
 const ApiClient = {
   /**
-   * Check backend service health and model status.
+   * Check backend service health, model status, and active region.
    * @returns {Promise<Object>} Health status payload.
    */
   async checkHealth() {
@@ -22,7 +22,7 @@ const ApiClient = {
       return await response.json();
     } catch (error) {
       console.warn("API server offline or unreachable:", error);
-      return { status: "offline", model_version: "none", lookup_rows: 0 };
+      return { status: "offline", model_version: "none", lookup_rows: 0, region: "unknown", region_display: "Unknown" };
     }
   },
 
@@ -66,7 +66,7 @@ const ApiClient = {
   },
 
   /**
-   * Query safety risk score and SHAP attribution for an individual H3 cell.
+   * Query historical risk score and SHAP attribution for an individual H3 cell.
    * @param {string} h3Id H3 cell identifier string.
    * @returns {Promise<Object>} Cell risk details.
    */
@@ -80,6 +80,23 @@ const ApiClient = {
     } catch (error) {
       console.error(`Cell risk fetch error for ${h3Id}:`, error);
       throw error;
+    }
+  },
+
+  /**
+   * Fetch risk model metadata and data source transparency info.
+   * @returns {Promise<Object>} Metadata payload.
+   */
+  async fetchRiskMetadata() {
+    try {
+      const response = await fetch(`${API_BASE_URL}/risk/metadata`);
+      if (!response.ok) {
+        throw new Error(`Metadata fetch failed with status: ${response.status}`);
+      }
+      return await response.json();
+    } catch (error) {
+      console.warn("Could not fetch risk metadata:", error);
+      return null;
     }
   },
 };

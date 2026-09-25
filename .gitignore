@@ -33,6 +33,9 @@ venv/
 ENV/
 env/
 
+# Cache directories (OSMnx, etc.)
+cache/
+
 # Model and Data artifacts
 *.pkl
 *.pt
@@ -44,10 +47,16 @@ data/processed/*
 !data/processed/.gitkeep
 data/external/*
 !data/external/.gitkeep
+data/india/**/processed/*
+!data/india/**/processed/.gitkeep
+data/india/**/features/*
+!data/india/**/features/.gitkeep
 models_store/*.parquet
 models_store/*.pkl
 models_store/*.pt
-!models_store/.gitkeep
+models_store/**/*.parquet
+models_store/**/*.pkl
+!models_store/**/.gitkeep
 
 # Jupyter Notebooks
 .ipynb_checkpoints/

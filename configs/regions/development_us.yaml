@@ -1,0 +1,52 @@
+# Region Configuration: US Development / Pipeline Testing
+# Used for pipeline validation ONLY — NOT for Mumbai deployment
+
+region:
+  name: "development_us"
+  display_name: "US Development (San Francisco)"
+  country: "United States"
+  risk_type: "historical_accident_risk"
+  is_development: true
+
+paths:
+  raw_dir: "data/raw"
+  interim_dir: "data/interim"
+  processed_dir: "data/processed"
+  features_dir: "data/processed"
+  models_dir: "models_store"
+  reports_dir: "reports"
+
+grid:
+  h3_resolution: 8
+
+# San Francisco bounding box (original project config)
+bbox:
+  north: 37.8120
+  south: 37.7034
+  east: -122.3482
+  west: -122.5270
+
+model:
+  target: "accident_count"
+  test_year: 2023
+  spatial_cv_folds: 5
+  algorithm: "xgboost"
+  objective: "count:poisson"
+
+risk_aggregation:
+  weight_mean: 0.5
+  weight_peak: 0.3
+  weight_fraction: 0.2
+  high_risk_threshold: 0.7
+
+api:
+  host: "0.0.0.0"
+  port: 8000
+
+dataset:
+  source: "US Accidents (2016-2023) Kaggle"
+  license: "CC BY-NC-SA 4.0"
+  date_range: "2016-2023"
+  limitations:
+    - "Development dataset — NOT geographically relevant for Mumbai routes"
+    - "Used exclusively for pipeline testing and validation"

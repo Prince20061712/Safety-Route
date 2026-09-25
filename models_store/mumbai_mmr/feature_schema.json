@@ -1,0 +1,14 @@
+{
+  "features": [
+    "road_length_m",
+    "junction_count",
+    "signal_count",
+    "avg_speed_limit",
+    "highway_ratio",
+    "arterial_ratio",
+    "residential_ratio"
+  ],
+  "target": "accident_count",
+  "h3_resolution": 8,
+  "n_cells": 2022
+}
