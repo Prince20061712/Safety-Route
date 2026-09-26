@@ -72,7 +72,9 @@ async def lifespan(app: FastAPI):
     scaler = None
     features = None
 
-    model_path = models_dir / "xgboost_model.pkl"
+    model_path = models_dir / "xgboost_risk_v1.pkl"
+    if not model_path.exists():
+        model_path = models_dir / "xgboost_model.pkl"
     scaler_path = models_dir / "scaler.pkl"
 
     if model_path.exists():

@@ -43,3 +43,6 @@ clean:
 	find . -type f -name "*.pyc" -delete
 	find . -type d -name ".pytest_cache" -exec rm -rf {} +
 	find . -type d -name "*.egg-info" -exec rm -rf {} +
+	rm -rf cache .coverage htmlcov
+	find reports/ -name "*.log" -delete
+	find . -type f -name ".DS_Store" -delete
