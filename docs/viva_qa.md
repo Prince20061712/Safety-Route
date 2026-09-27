@@ -11,7 +11,7 @@
 ---
 
 ### Q3: What H3 resolution is used, and what geographic area does each hexagon cover?
-**A:** We use H3 Resolution 8, which has an average hexagon edge length of ~461 meters and an area of approximately 0.737 km² (~182 acres), providing optimal micro-scale granularity without excessive data sparsity.
+**A:** We use H3 Resolution 8, which has an average hexagon edge length of ~461 meters and an area of approximately 0.737 km² (~182 acres), providing optimal micro-scale granularity without excessive data sparsity...
 
 ---
 
