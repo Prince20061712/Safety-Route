@@ -50,7 +50,7 @@ Where $\alpha = 0.02$ represents a 2% penalty per additional minute over the fas
 ---
 
 ### Q10: What is the role of OpenStreetMap (OSM) data via OSMnx in this project?
-**A:** OSM provides physical infrastructure attributes per cell—total road length, number of junctions, traffic signal counts, posted speed limits, and functional highway ratios (motorway, arterial, residential)—preventing the model from relying solely on historical accident history.
+**A:** OSM provides physical infrastructure attributes per cell—total road length, number of junctions, traffic signal counts, posted speed limits, and functional highway ratios (motorway, arterial, residential)—preventing the model from relying solely on historical accident history.....
 
 ---
 
