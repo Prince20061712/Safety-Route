@@ -70,7 +70,7 @@ Where $\alpha = 0.02$ represents a 2% penalty per additional minute over the fas
 ---
 
 ### Q14: What is reporting bias in traffic accident datasets, and how is it audited?
-**A:** Reporting bias occurs because collisions in low-income or rural areas are underreported due to fewer sensors and law enforcement filing disparities. We audit this by identifying cells with high population density (top quartile) but bottom-decile reported accidents per road kilometer.
+**A:** Reporting bias occurs because collisions in low-income or rural areas are underreported due to fewer sensors and law enforcement filing disparities. We audit this by identifying cells with high population density (top quartile) but bottom-decile reported accidents per road kilometer....
 
 ---
 
