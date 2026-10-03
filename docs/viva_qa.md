@@ -60,7 +60,7 @@ Where $\alpha = 0.02$ represents a 2% penalty per additional minute over the fas
 ---
 
 ### Q12: What baseline model was implemented to benchmark the machine learning model?
-**A:** A 2D Gaussian **Kernel Density Estimation (KDE)** spatial baseline fitted on historical collision coordinates using Euclidean/Haversine distance metrics.
+**A:** A 2D Gaussian **Kernel Density Estimation (KDE)** spatial baseline fitted on historical collision coordinates using Euclidean/Haversine distance metrics....
 
 ---
 
