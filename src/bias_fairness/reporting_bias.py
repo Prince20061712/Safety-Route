@@ -114,3 +114,22 @@ This audit analyzes spatial reporting discrepancies in traffic collision records
 
     logger.info(f"Reporting bias report generated at {bias_report_path}")
     return df
+
+
+if __name__ == "__main__":
+    from src.utils.io_utils import read_parquet
+
+    cfg = load_config()
+    proc_dir = Path(cfg["paths"]["processed_dir"])
+    feat_file = proc_dir / "features.parquet"
+    if not feat_file.exists():
+        raise FileNotFoundError(
+            f"Feature matrix not found at {feat_file}. "
+            "Please run 'python -m src.features.build_features' first."
+        )
+
+    feat_data = read_parquet(feat_file)
+    if "h3_index" in feat_data.columns:
+        feat_data = feat_data.set_index("h3_index")
+
+    compute_reporting_bias(feat_data, config=cfg)
