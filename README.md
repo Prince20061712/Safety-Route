@@ -12,7 +12,7 @@ The primary operational deployment target is **Mumbai / Mumbai Metropolitan Regi
 2. **H3 Spatial Cell Discretization**: Route polylines are mapped to Uber H3 hexagonal cells (Resolution 8, ~0.7 km² area) for granular localized risk estimation.
 3. **Road Infrastructure Feature Integration**: Incorporates OpenStreetMap road attributes extracted via OSMnx (*road length, junction density, traffic signals, arterial/highway ratios*).
 4. **Poisson Regression Modeling**: XGBoost trained with a count Poisson objective and evaluated using Spatial Block Cross-Validation to prevent spatial autocorrelation leakage.
-5. **Transparent Unknown-Cell Handling**: Does **not** invent low risk scores for areas without data. Routes through sparse regions explicitly return `null` risk, `unknown` risk level, and display a calculated `data_coverage` ratio.
+5. **Transparent Unknown-Cell Handling**: Does **not** invent low risk scores for areas without data. Routes through sparse regions explicitly return `null` risk, `unknown` risk level, and display a calculated `data_coverage` ratio....
 6. **Multi-Region Architecture**: Seamlessly switch between regional profiles via the `RISK_REGION` environment variable (`mumbai_mmr` or `development_us`).
 7. **Frontend Tradeoff Matrix**: Interactive Google Maps visualization displaying risk-colored polyline segments, start/end markers, InfoWindows with SHAP-based risk factor explanations, and ETA-vs-Safety route cards.
 
