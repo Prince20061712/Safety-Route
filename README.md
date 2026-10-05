@@ -146,7 +146,7 @@ make test
 ## Important Limitations & Disclaimer
 
 - **Historical Accident Density vs Real-Time Conditions**: SafeRoute estimates risk based on historical incident density and infrastructure characteristics. It does **not** reflect real-time hazards such as monsoonal flash flooding, recent road closures, potholes, or live accidents.
-- **Reporting Disparities**: Traffic collision records in urban India reflect municipal reporting density and prioritize major motor-vehicle collisions on expressways over minor pedestrian or two-wheeler incidents.
+- **Reporting Disparities**: Traffic collision records in urban India reflect municipal reporting density and prioritize major motor-vehicle collisions on expressways over minor pedestrian or two-wheeler incidents..
 - **Traffic Safety Advisory Only**: SafeRoute is intended as an informational tool to encourage safer driving corridor choices. It is not a guarantee of safety or a personal security application. Drivers should always adhere to official traffic directives and prioritize real-time road conditions.
 
 For in-depth documentation on Mumbai dataset formats, Blackspot identification, and data acquisition, refer to [docs/mumbai_data_guide.md](docs/mumbai_data_guide.md).
