@@ -11,6 +11,7 @@ import pytest
 from src.routing.polyline import decode_polyline, resample_points
 from src.routing.risk_aggregator import aggregate_route_risk
 from src.routing.route_ranker import rank_routes
+from src.routing import directions
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -145,3 +146,85 @@ def test_rank_routes_safety_vs_eta_tradeoff() -> None:
     assert ranked[0]["route_index"] == 1
     assert ranked[0]["is_recommended"] is True
     assert "safer" in ranked[0]["recommendation_text"].lower()
+
+
+@pytest.mark.parametrize(
+    ("travel_mode", "profile", "expected_duration"),
+    [
+        ("driving", "car", 1000),
+        ("two_wheeler", "car", 850),
+        ("walking", "foot", 751),
+        ("bicycling", "bike", 240),
+    ],
+)
+def test_get_routes_uses_mode_specific_osrm_profile(
+    travel_mode: str, profile: str, expected_duration: int
+) -> None:
+    """Each non-transit mode uses its own network profile and duration policy."""
+    raw_route = [{
+        "route_index": 0,
+        "summary": "Test corridor",
+        "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+        "duration_sec": 1000,
+        "distance_m": 1000,
+        "warnings": [],
+    }]
+
+    with patch.object(directions, "_fetch_osrm_routes", return_value=raw_route) as fetch:
+        result = directions.get_routes(
+            {"lat": 19.05, "lng": 72.84},
+            {"lat": 19.10, "lng": 72.83},
+            api_key="YOUR_KEY",
+            travel_mode=travel_mode,
+        )
+
+    fetch.assert_called_once_with(
+        {"lat": 19.05, "lng": 72.84},
+        {"lat": 19.10, "lng": 72.83},
+        profile=profile,
+    )
+    assert result[0]["travel_mode"] == travel_mode
+    assert result[0]["duration_sec"] == expected_duration
+
+
+def test_get_routes_rejects_unknown_mode_and_invalid_coordinates() -> None:
+    """Bad requests must fail instead of silently becoming driving routes."""
+    with pytest.raises(ValueError, match="Unsupported travel mode"):
+        directions.get_routes(
+            {"lat": 19.05, "lng": 72.84},
+            {"lat": 19.10, "lng": 72.83},
+            api_key="YOUR_KEY",
+            travel_mode="scooter",
+        )
+
+    with pytest.raises(ValueError, match="Invalid origin coordinates"):
+        directions.get_routes(
+            {"lat": 999, "lng": 72.84},
+            {"lat": 19.10, "lng": 72.83},
+            api_key="YOUR_KEY",
+            travel_mode="driving",
+        )
+
+
+def test_get_routes_keeps_transit_on_dedicated_router() -> None:
+    """Transit must not fall through to the road-network car profile."""
+    transit_route = [{
+        "route_index": 0,
+        "summary": "Western Railway Local",
+        "polyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+        "duration_sec": 1800,
+        "distance_m": 12000,
+        "warnings": ["Board at Bandra Station."],
+    }]
+
+    with patch.object(directions, "generate_transit_routes", return_value=transit_route) as transit:
+        result = directions.get_routes(
+            {"lat": 19.05, "lng": 72.84},
+            {"lat": 19.10, "lng": 72.83},
+            api_key="YOUR_KEY",
+            travel_mode="transit",
+        )
+
+    transit.assert_called_once()
+    assert result[0]["travel_mode"] == "transit"
+    assert result[0]["duration_sec"] == 1800

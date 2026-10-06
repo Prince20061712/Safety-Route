@@ -169,3 +169,10 @@ app.include_router(health.router)
 app.include_router(places_api.router)
 app.include_router(risk_api.router)
 app.include_router(routes_api.router)
+
+# Mount static frontend directory
+frontend_dir = Path(__file__).resolve().parent.parent / "frontend"
+if frontend_dir.exists():
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+

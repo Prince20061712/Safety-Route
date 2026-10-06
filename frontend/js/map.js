@@ -170,6 +170,7 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
   let debounceTimer = null;
   let activeIndex = -1;
   let currentSuggestions = [];
+  let requestSequence = 0;
 
   const pinIconSvg = `
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -183,6 +184,7 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
     if (!items || items.length === 0) {
       dropdownEl.style.display = "none";
       dropdownEl.innerHTML = "";
+      inputEl.setAttribute("aria-expanded", "false");
       return;
     }
 
@@ -201,6 +203,7 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
       .join("");
 
     dropdownEl.style.display = "flex";
+    inputEl.setAttribute("aria-expanded", "true");
 
     // Attach click handlers
     dropdownEl.querySelectorAll(".place-item").forEach((row) => {
@@ -216,9 +219,12 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
     if (index < 0 || index >= currentSuggestions.length) return;
     const item = currentSuggestions[index];
     inputEl.value = item.name;
-    inputEl.dataset.lat = item.lat;
-    inputEl.dataset.lng = item.lng;
+    inputEl.dataset.lat = String(item.lat);
+    inputEl.dataset.lng = String(item.lng);
+    inputEl.classList.remove("input-invalid");
+    inputEl.setCustomValidity("");
     dropdownEl.style.display = "none";
+    inputEl.setAttribute("aria-expanded", "false");
 
     console.info(`Selected place "${item.name}":`, { lat: item.lat, lng: item.lng });
 
@@ -237,18 +243,23 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
   inputEl.addEventListener("input", (e) => {
     delete inputEl.dataset.lat;
     delete inputEl.dataset.lng;
+    inputEl.classList.remove("input-invalid");
+    inputEl.setCustomValidity("");
 
     const val = e.target.value.trim();
     if (debounceTimer) clearTimeout(debounceTimer);
 
     if (val.length < 2) {
       dropdownEl.style.display = "none";
+      inputEl.setAttribute("aria-expanded", "false");
       return;
     }
 
+    const sequence = ++requestSequence;
     debounceTimer = setTimeout(async () => {
       try {
         const results = await window.ApiClient.searchPlaces(val);
+        if (sequence !== requestSequence || inputEl.value.trim() !== val) return;
         renderSuggestions(results);
       } catch (err) {
         console.warn("Autocomplete error:", err);
@@ -280,6 +291,7 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
         selectItem(activeIndex);
       } else {
         dropdownEl.style.display = "none";
+        inputEl.setAttribute("aria-expanded", "false");
         runSearch();
       }
     } else if (e.key === "Escape") {
@@ -297,12 +309,14 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
   inputEl.addEventListener("blur", () => {
     setTimeout(() => {
       dropdownEl.style.display = "none";
+      inputEl.setAttribute("aria-expanded", "false");
     }, 200);
   });
 
   inputEl.addEventListener("focus", () => {
     if (currentSuggestions.length > 0 && inputEl.value.trim().length >= 2) {
       dropdownEl.style.display = "flex";
+      inputEl.setAttribute("aria-expanded", "true");
     }
   });
 }
@@ -436,14 +450,23 @@ function handleMapCoordinateClick(lat, lng) {
   const destInput = document.getElementById("dest-input");
 
   const coordsStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  const setCoordinates = (input, value) => {
+    input.value = value;
+    input.dataset.lat = String(lat);
+    input.dataset.lng = String(lng);
+    input.classList.remove("input-invalid");
+    input.setCustomValidity("");
+  };
 
   if (!originInput.value) {
-    originInput.value = coordsStr;
+    setCoordinates(originInput, coordsStr);
   } else if (!destInput.value) {
-    destInput.value = coordsStr;
+    setCoordinates(destInput, coordsStr);
     runSearch();
   } else {
-    originInput.value = coordsStr;
+    setCoordinates(originInput, coordsStr);
+    delete destInput.dataset.lat;
+    delete destInput.dataset.lng;
     destInput.value = "";
   }
 }
@@ -532,43 +555,18 @@ function selectTravelMode(mode) {
 function updateModeEtas(routes, currentMode) {
   if (!routes || routes.length === 0) return;
 
-  const fastestSec = Math.min(...routes.map((r) => r.eta_sec || 0));
-  const recommended = routes.find((r) => r.is_recommended) || routes[0];
-  const bestSec = recommended.eta_sec || fastestSec;
-  const distanceM = routes[0].distance_m || 10000;
-
-  let drivingSec = fastestSec;
-  let twoWheelerSec = Math.max(60, Math.round(fastestSec * 0.85));
-  let transitSec = Math.max(300, Math.round(fastestSec * 1.35));
-  let walkingSec = Math.max(300, Math.round(distanceM / 1.35)); // ~5 km/h
-  let bicyclingSec = Math.max(180, Math.round(distanceM / 4.1)); // ~15 km/h
-
-  if (currentMode === "two_wheeler") {
-    twoWheelerSec = fastestSec;
-    drivingSec = Math.round(fastestSec / 0.85);
-  } else if (currentMode === "walking") {
-    walkingSec = fastestSec;
-    drivingSec = Math.max(300, Math.round(distanceM / 11.1));
-    twoWheelerSec = Math.round(drivingSec * 0.85);
-  } else if (currentMode === "bicycling") {
-    bicyclingSec = fastestSec;
-    drivingSec = Math.max(300, Math.round(distanceM / 11.1));
-    twoWheelerSec = Math.round(drivingSec * 0.85);
-  } else if (currentMode === "transit") {
-    transitSec = fastestSec;
-  }
-
   const setEta = (id, text) => {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   };
 
   setEta("eta-best", "Best");
-  setEta("eta-driving", formatEta(drivingSec));
-  setEta("eta-two_wheeler", formatEta(twoWheelerSec));
-  setEta("eta-transit", formatEta(transitSec));
-  setEta("eta-walking", formatEta(walkingSec));
-  setEta("eta-bicycling", formatEta(bicyclingSec));
+  ["driving", "two_wheeler", "transit", "walking", "bicycling"].forEach((mode) => {
+    const text = mode === currentMode
+      ? formatEta(Math.min(...routes.map((route) => route.eta_sec || 0)))
+      : "—";
+    setEta(`eta-${mode}`, text);
+  });
 }
 
 /**
@@ -577,10 +575,18 @@ function updateModeEtas(routes, currentMode) {
 function clearInputs() {
   const originEl = document.getElementById("origin-input");
   const destEl = document.getElementById("dest-input");
-  if (originEl) originEl.value = "";
-  if (destEl) destEl.value = "";
+  [originEl, destEl].forEach((input) => {
+    if (!input) return;
+    input.value = "";
+    delete input.dataset.lat;
+    delete input.dataset.lng;
+    input.classList.remove("input-invalid");
+    input.setCustomValidity("");
+  });
   if (originEl) originEl.focus();
 }
+
+class LocationInputError extends Error {}
 
 /**
  * Execute route evaluation workflow.
@@ -590,6 +596,25 @@ async function runSearch() {
   const destEl = document.getElementById("dest-input");
   const originStr = originEl ? originEl.value : "";
   const destStr = destEl ? destEl.value : "";
+
+  [originEl, destEl].forEach((input) => {
+    if (!input) return;
+    input.classList.remove("input-invalid");
+    input.setCustomValidity("");
+  });
+
+  if (!originStr.trim() || !destStr.trim()) {
+    if (!originStr.trim()) {
+      originEl.classList.add("input-invalid");
+      originEl.setCustomValidity("Enter a starting location.");
+    }
+    if (!destStr.trim()) {
+      destEl.classList.add("input-invalid");
+      destEl.setCustomValidity("Enter a destination.");
+    }
+    (originStr.trim() ? destEl : originEl).focus();
+    return;
+  }
 
   window.UI.setLoading(true);
 
@@ -601,22 +626,20 @@ async function runSearch() {
     if (originStr && originStr.trim()) {
       origin = await geocodeAddress(originStr, originEl);
       if (!origin) {
-        console.warn(`Could not pinpoint origin "${originStr}", falling back to default center.`);
-        origin = DEFAULT_CENTER;
+        originEl.classList.add("input-invalid");
+        originEl.setCustomValidity("Choose a suggested place or enter a valid address or coordinate.");
+        throw new LocationInputError(`Could not resolve origin "${originStr}"`);
       }
-    } else {
-      origin = DEFAULT_CENTER;
     }
 
     let destination = null;
     if (destStr && destStr.trim()) {
       destination = await geocodeAddress(destStr, destEl);
       if (!destination) {
-        console.warn(`Could not pinpoint destination "${destStr}", falling back to default destination.`);
-        destination = DEFAULT_DESTINATION;
+        destEl.classList.add("input-invalid");
+        destEl.setCustomValidity("Choose a suggested place or enter a valid address or coordinate.");
+        throw new LocationInputError(`Could not resolve destination "${destStr}"`);
       }
-    } else {
-      destination = DEFAULT_DESTINATION;
     }
 
     const routes = await window.ApiClient.fetchRoutes(origin, destination, null, apiTravelMode);
@@ -638,6 +661,10 @@ async function runSearch() {
       window.RouteRenderer.highlightRoute(selectedIndex);
     });
   } catch (err) {
+    if (err instanceof LocationInputError) {
+      console.warn(err.message);
+      return;
+    }
     console.warn("API route request fallback:", err);
 
     const origin = (await geocodeAddress(originStr, originEl)) || DEFAULT_CENTER;
@@ -688,7 +715,7 @@ function useCurrentLocation() {
   }
 
   // Visual feedback on button
-  const locateBtn = document.querySelector(".btn-locate");
+  const locateBtn = document.querySelector(".btn-locate-inline");
   const origBtnText = locateBtn ? locateBtn.textContent : "";
   if (locateBtn) locateBtn.textContent = "⏳ Locating...";
 
@@ -707,7 +734,12 @@ function useCurrentLocation() {
       const latStr = userLat.toFixed(4);
       const lngStr = userLng.toFixed(4);
 
-      document.getElementById("origin-input").value = `${latStr}, ${lngStr}`;
+      const originInput = document.getElementById("origin-input");
+      originInput.value = `${latStr}, ${lngStr}`;
+      originInput.dataset.lat = String(userLat);
+      originInput.dataset.lng = String(userLng);
+      originInput.classList.remove("input-invalid");
+      originInput.setCustomValidity("");
 
       // Check if location is inside Mumbai MMR bounding box (18.89-19.275, 72.75-73.05)
       const inMumbai = (userLat >= 18.89 && userLat <= 19.275 && userLng >= 72.75 && userLng <= 73.05);
@@ -730,6 +762,8 @@ function useCurrentLocation() {
         const localDestLat = (userLat + 0.025).toFixed(4);
         const localDestLng = (userLng + 0.020).toFixed(4);
         document.getElementById("dest-input").value = `${localDestLat}, ${localDestLng}`;
+        document.getElementById("dest-input").dataset.lat = localDestLat;
+        document.getElementById("dest-input").dataset.lng = localDestLng;
       }
 
       if (googleMap) {

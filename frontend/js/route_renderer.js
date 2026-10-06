@@ -89,10 +89,12 @@ const RouteRenderer = {
         <div style="font-family: 'Inter', sans-serif; color: #111827; padding: 6px; max-width: 260px;">
           <div style="font-size: 14px; font-weight: 700; margin-bottom: 4px;">${route.summary}</div>
           <div style="font-size: 12px; margin-bottom: 6px;">
+            <b>Mode:</b> ${route.travel_mode || "driving"}<br>
             <b>Historical Risk:</b> <span style="color: ${strokeColor}; font-weight: 700;">${riskScoreDisplay}</span><br>
             <b>Data Coverage:</b> ${dataCoverage}<br>
             <b>Duration:</b> ${durationMin} min | <b>Distance:</b> ${distanceKm} km
           </div>
+          ${(route.warnings || []).length ? `<div style="font-size: 11px; color: #92400e; border-top: 1px solid #fde68a; padding-top: 4px; margin-bottom: 4px;">${route.warnings.join(" ")}</div>` : ""}
           <div style="font-size: 11px; color: #4b5563; border-top: 1px solid #e5e7eb; padding-top: 4px;">
             ${route.reason}
           </div>

@@ -204,6 +204,11 @@
                 placeholder="Starting location"
                 value="Bandra West, Mumbai"
                 autocomplete="off"
+                enterkeyhint="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="origin-suggestions"
+                aria-expanded="false"
                 title="Enter departure location">
               <button type="button" class="btn-locate-inline" onclick="useCurrentLocation()" title="Use current GPS location">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -219,6 +224,11 @@
                 placeholder="Destination (school, college, mall, landmark...)"
                 value="Juhu Beach, Mumbai"
                 autocomplete="off"
+                enterkeyhint="search"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="dest-suggestions"
+                aria-expanded="false"
                 title="Enter destination location">
               <div class="places-dropdown" id="dest-suggestions" style="display:none;" role="listbox"></div>
             </div>

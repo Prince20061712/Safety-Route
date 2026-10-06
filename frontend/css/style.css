@@ -480,6 +480,10 @@ body {
   box-shadow: var(--shadow-recessed), 0 0 0 2px var(--accent);
 }
 
+.input-row .form-input.input-invalid {
+  box-shadow: var(--shadow-recessed), 0 0 0 2px var(--risk-high);
+}
+
 .btn-locate-inline {
   position: absolute;
   right: 8px;

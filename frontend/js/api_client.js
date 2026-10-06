@@ -3,7 +3,9 @@
  * Handles communication with the FastAPI backend service.
  */
 
-const API_BASE_URL = "http://localhost:8000";
+const API_BASE_URL = (window.location.origin && (window.location.port === "8001" || window.location.port === "8000")) 
+  ? window.location.origin 
+  : "http://localhost:8001";
 
 const ApiClient = {
   /**

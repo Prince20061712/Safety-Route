@@ -96,6 +96,8 @@ class RouteService:
                 "reason": risk_analysis["reason"],
                 "per_point_risk": risk_analysis["per_point_risk"],
                 "highest_risk_point": risk_analysis["highest_risk_point"],
+                "travel_mode": travel_mode,
+                "warnings": r.get("warnings", []),
             }
             routes_with_risk.append(route_entry)
 

@@ -71,6 +71,8 @@ const UI = {
 
         ${isUnknown ? `<div class="data-notice">${iconWarn}Limited data — estimate unreliable.</div>` : ""}
 
+        ${(route.warnings || []).length ? `<div class="data-notice">${iconInfo}${route.warnings.join(" ")}</div>` : ""}
+
         ${route.recommendation_text ? `<div class="recommendation-text">${route.recommendation_text}</div>` : ""}
 
         <div class="why-container">

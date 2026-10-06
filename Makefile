@@ -32,8 +32,11 @@ train:
 	$(PYTHON) -m src.models.train_xgboost
 	$(PYTHON) -m src.models.predict
 
+PORT ?= 8001
+
 api:
-	RISK_REGION=mumbai_mmr $(UVICORN) api.main:app --host 0.0.0.0 --port 8000 --reload
+	RISK_REGION=mumbai_mmr $(UVICORN) api.main:app --host 0.0.0.0 --port $(PORT) --reload
+
 
 test:
 	$(PYTEST) tests/ -v

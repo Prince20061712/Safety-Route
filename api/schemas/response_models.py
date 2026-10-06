@@ -41,6 +41,8 @@ class RouteItem(BaseModel):
     reason: str = Field(..., description="Natural language explanation of primary route historical risk factors.")
     per_point_risk: List[Optional[float]] = Field(..., description="Sequential risk scores for each resampled point (null for unknown cells).")
     highest_risk_point: Optional[Dict[str, Any]] = Field(None, description="Geographic location and risk score of the highest hazard point.")
+    travel_mode: str = Field(..., description="Transport mode used to calculate this route.")
+    warnings: List[str] = Field(default_factory=list, description="Mode or route limitations reported by the routing engine.")
 
 
 class RouteResponse(BaseModel):
