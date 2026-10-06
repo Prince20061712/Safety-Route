@@ -316,7 +316,7 @@ def get_routes(
         logger.info(f"Generating Mumbai Suburban Rail & Metro transit routes from {origin_dict} to {dest_dict}...")
         try:
             if key and not key.startswith("your_") and key != "YOUR_KEY":
-                gmaps = googlemaps.Client(key=key)
+                gmaps = googlemaps.Client(key=key, timeout=10)
                 origin_str = f"{origin_dict['lat']},{origin_dict['lng']}"
                 dest_str = f"{dest_dict['lat']},{dest_dict['lng']}"
                 response = gmaps.directions(origin=origin_str, destination=dest_str, mode="transit", departure_time=datetime.now())
@@ -375,7 +375,7 @@ def get_routes(
     gmaps_mode = gmaps_mode_map.get(travel_mode, "driving")
 
     try:
-        gmaps = googlemaps.Client(key=key)
+        gmaps = googlemaps.Client(key=key, timeout=10)
 
         origin_str = f"{origin_dict['lat']},{origin_dict['lng']}"
         dest_str = f"{dest_dict['lat']},{dest_dict['lng']}"

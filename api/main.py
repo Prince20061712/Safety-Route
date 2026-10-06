@@ -14,7 +14,7 @@ import pandas as pd
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import health, places_api, risk_api, routes_api
+from api.routes import geocode_api, health, places_api, risk_api, routes_api
 from api.services.risk_service import RiskService
 from api.services.route_service import RouteService
 from src.utils.io_utils import (
@@ -26,6 +26,7 @@ from src.utils.io_utils import (
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
 
 
 @asynccontextmanager
@@ -167,6 +168,7 @@ app.add_middleware(
 # Register route handlers
 app.include_router(health.router)
 app.include_router(places_api.router)
+app.include_router(geocode_api.router)
 app.include_router(risk_api.router)
 app.include_router(routes_api.router)
 

@@ -1,23 +1,31 @@
-"""Place search and geocoding endpoint router with fuzzy matching and Mumbai landmark cache."""
+"""Place search, Google Places Autocomplete, and Place Details endpoint router."""
 
 from __future__ import annotations
 
-import re
-import urllib.parse
-from typing import Any, Dict, List, Optional
-import urllib.request
-import json
 from functools import lru_cache
+import json
+import re
+from typing import Any, Dict, List, Optional
+import urllib.parse
+import urllib.request
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from googlemaps.exceptions import ApiError, Timeout
 from pydantic import BaseModel
 
+from api.schemas.location_models import (
+    AutocompletePrediction,
+    AutocompleteResponse,
+    PlaceDetailsResponse,
+)
+from api.services.google_maps_service import GoogleMapsService, get_google_maps_service
+from src.utils.io_utils import get_active_region
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/places", tags=["Places & Geocoding"])
 
-# Curated High-Frequency Mumbai MMR Landmarks & Colleges
+# Curated High-Frequency Mumbai MMR Landmarks & Colleges (used for offline search fallback)
 MUMBAI_LANDMARKS = [
     {"name": "Mitha Nagar Municipal School", "address": "Mitha Nagar School Rd, Goregaon West, Mumbai", "lat": 19.160189, "lng": 72.837437},
     {"name": "Universal College of Engineering", "address": "Kaman Bhiwandi Road, Vasai, Mumbai MMR", "lat": 19.3855, "lng": 72.9345},
@@ -63,6 +71,8 @@ MUMBAI_LANDMARKS = [
 
 
 class PlaceItem(BaseModel):
+    """Legacy place representation for backward compatibility."""
+
     name: str
     address: str
     lat: float
@@ -72,16 +82,85 @@ class PlaceItem(BaseModel):
 
 def _clean_query(raw_query: str) -> str:
     """Sanitize query string."""
-    q = raw_query.strip()
-    q = re.sub(r"\s+", " ", q)
-    return q
+    q = (raw_query or "").strip()
+    return re.sub(r"\s+", " ", q)
 
 
+# ── Endpoint: Google Places Autocomplete ─────────────────────────────────────
+@router.get(
+    "/autocomplete",
+    response_model=AutocompleteResponse,
+    summary="Google Places Autocomplete",
+    description="Fetch real Google Places autocomplete predictions for user input.",
+)
+async def places_autocomplete(
+    input: str = Query(..., min_length=2, description="Place search input string"),
+    country: Optional[str] = Query("in", description="Country filter code (e.g., 'in')"),
+    service: GoogleMapsService = Depends(get_google_maps_service),
+) -> AutocompleteResponse:
+    """Fetch place predictions using Google Places Autocomplete API."""
+    clean_input = _clean_query(input)
+    if len(clean_input) < 2:
+        return AutocompleteResponse(predictions=[])
+
+    region = get_active_region()
+    logger.info(f"GET /places/autocomplete: input='{clean_input}', country='{country}', region='{region}'")
+
+    try:
+        results = service.autocomplete(
+            input_text=clean_input,
+            country=country,
+            region=region,
+        )
+        predictions = [AutocompletePrediction(**it) for it in results]
+        return AutocompleteResponse(predictions=predictions)
+    except HTTPException:
+        raise
+    except Timeout as exc:
+        logger.error(f"Places autocomplete timed out: {exc}")
+        raise HTTPException(status_code=504, detail="Google Places autocomplete request timed out.")
+    except Exception as exc:
+        logger.error(f"Places autocomplete failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Google Places autocomplete error: {str(exc)}")
+
+
+# ── Endpoint: Google Place Details ───────────────────────────────────────────
+@router.get(
+    "/details/{place_id}",
+    response_model=PlaceDetailsResponse,
+    summary="Google Place Details Resolution",
+    description="Resolve full name, address, and geographic coordinates for a given Google Place ID.",
+)
+async def get_place_details_endpoint(
+    place_id: str,
+    service: GoogleMapsService = Depends(get_google_maps_service),
+) -> PlaceDetailsResponse:
+    """Resolve coordinates and address details for a Google Place ID."""
+    clean_id = (place_id or "").strip()
+    if not clean_id:
+        raise HTTPException(status_code=400, detail="Invalid place_id parameter.")
+
+    logger.info(f"GET /places/details/{clean_id}")
+    try:
+        result = service.get_place_details(clean_id)
+        if not result:
+            raise HTTPException(status_code=404, detail=f"Place details not found for place_id='{clean_id}'")
+        return PlaceDetailsResponse(**result)
+    except HTTPException:
+        raise
+    except Timeout as exc:
+        logger.error(f"Place details timed out: {exc}")
+        raise HTTPException(status_code=504, detail="Google Place Details request timed out.")
+    except Exception as exc:
+        logger.error(f"Place details failed: {exc}")
+        raise HTTPException(status_code=502, detail=f"Google Place Details error: {str(exc)}")
+
+
+# ── Legacy Endpoint: Fuzzy search fallback ──────────────────────────────────
 @lru_cache(maxsize=512)
 def _search_photon(query: str) -> List[Dict[str, Any]]:
     """Query Photon geocoding API with Mumbai spatial bias."""
     results: List[Dict[str, Any]] = []
-    # Center around Mumbai MMR: 19.0760, 72.8777
     url = f"https://photon.komoot.io/api/?q={urllib.parse.quote(query)}&lat=19.0760&lon=72.8777&limit=8"
 
     try:
@@ -101,7 +180,6 @@ def _search_photon(query: str) -> List[Dict[str, Any]]:
                 props = feat.get("properties", {})
                 name = props.get("name") or props.get("street") or query.title()
 
-                # Build readable address
                 addr_parts = []
                 for field in ("street", "district", "city", "state", "postcode"):
                     val = props.get(field)
@@ -122,47 +200,11 @@ def _search_photon(query: str) -> List[Dict[str, Any]]:
     return results
 
 
-@lru_cache(maxsize=512)
-def _search_nominatim(query: str) -> List[Dict[str, Any]]:
-    """Query OpenStreetMap Nominatim with Mumbai bounding box bias."""
-    results: List[Dict[str, Any]] = []
-    viewbox = "72.70,19.35,73.15,18.85"
-    url = f"https://nominatim.openstreetmap.org/search?format=json&limit=5&viewbox={viewbox}&q={urllib.parse.quote(query)}"
-
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={
-                "User-Agent": "SafeRoute-Mumbai/2.0 (mumbai-accident-navigator)",
-                "Accept-Language": "en",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=3.0) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            for item in data:
-                display = item.get("display_name", "")
-                parts = [p.strip() for p in display.split(",") if p.strip()]
-                name = parts[0] if parts else query
-                address = ", ".join(parts[1:5]) if len(parts) > 1 else "Mumbai, India"
-
-                results.append({
-                    "name": name,
-                    "address": address,
-                    "lat": float(item["lat"]),
-                    "lng": float(item["lon"]),
-                    "source": "nominatim",
-                })
-    except Exception as exc:
-        logger.warning(f"Nominatim search failed for '{query}': {exc}")
-
-    return results
-
-
 @router.get(
     "/search",
     response_model=List[PlaceItem],
-    summary="Fuzzy Place Autocomplete & Geocoding",
-    description="Search landmarks, schools, colleges, societies, and roads across Mumbai MMR.",
+    summary="Fuzzy Place Search Fallback",
+    description="Fuzzy place search fallback across Mumbai landmarks and Photon geocoding.",
 )
 async def search_places(
     q: str = Query(..., min_length=2, description="Place or address query string"),
@@ -191,25 +233,11 @@ async def search_places(
             if len(items) >= 5:
                 break
 
-    # 2. Query Photon API (fast, handles fuzzy school / road names)
+    # 2. Query Photon API
     photon_res = _search_photon(clean_q)
     for res in photon_res:
         _add_item(res)
         if len(items) >= 8:
             break
-
-    # 3. If still few results, try query with relaxed tokens (e.g. without "Municipal", "School", etc.)
-    if len(items) < 3:
-        relaxed = re.sub(r"\b(municipal|school|college|near|opp|opposite|behind)\b", "", lower_q, flags=re.IGNORECASE).strip()
-        if relaxed and relaxed != lower_q:
-            more_photon = _search_photon(f"{relaxed} Mumbai")
-            for res in more_photon:
-                _add_item(res)
-
-    # 4. Fallback to Nominatim if needed
-    if len(items) < 2:
-        nom_res = _search_nominatim(f"{clean_q}, Mumbai")
-        for res in nom_res:
-            _add_item(res)
 
     return [PlaceItem(**it) for it in items[:8]]

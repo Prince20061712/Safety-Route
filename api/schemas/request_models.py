@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Dict, Literal, Optional
+import math
+from typing import Dict, Literal, Optional, Union
+from pydantic import BaseModel, Field, field_validator
 
-from pydantic import BaseModel, Field
-
+from api.schemas.location_models import Coordinate, LocationModel
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -14,35 +15,16 @@ logger = get_logger(__name__)
 TravelMode = Literal["driving", "two_wheeler", "transit", "walking", "bicycling"]
 
 
-class Coordinate(BaseModel):
-    """Geographic coordinate point with latitude and longitude."""
-
-    lat: float = Field(
-        ...,
-        ge=-90.0,
-        le=90.0,
-        description="Latitude coordinate in decimal degrees [-90.0, 90.0].",
-        examples=[19.0760],
-    )
-    lng: float = Field(
-        ...,
-        ge=-180.0,
-        le=180.0,
-        description="Longitude coordinate in decimal degrees [-180.0, 180.0].",
-        examples=[72.8777],
-    )
-
-
 class RouteRequest(BaseModel):
     """Payload schema for querying routes and evaluating historical accident risk."""
 
-    origin: Coordinate = Field(
+    origin: Union[LocationModel, Coordinate] = Field(
         ...,
-        description="Origin departure coordinates.",
+        description="Origin departure coordinates or normalized location object.",
     )
-    destination: Coordinate = Field(
+    destination: Union[LocationModel, Coordinate] = Field(
         ...,
-        description="Target destination arrival coordinates.",
+        description="Target destination arrival coordinates or normalized location object.",
     )
     weights: Optional[Dict[str, float]] = Field(
         default=None,
@@ -53,3 +35,18 @@ class RouteRequest(BaseModel):
         default="driving",
         description="Travel mode: driving, two_wheeler, walking, or bicycling.",
     )
+    validate_region: Optional[bool] = Field(
+        default=False,
+        description="If True, strictly enforce that origin and destination must reside inside the active risk region.",
+    )
+
+    @field_validator("origin", "destination")
+    @classmethod
+    def validate_finite_coords(cls, v: Union[LocationModel, Coordinate]) -> Union[LocationModel, Coordinate]:
+        if not math.isfinite(v.lat) or not math.isfinite(v.lng):
+            raise ValueError("Coordinates must be finite numeric values (NaN and Infinity rejected).")
+        if v.lat < -90.0 or v.lat > 90.0:
+            raise ValueError("Latitude must be between -90.0 and 90.0 degrees.")
+        if v.lng < -180.0 or v.lng > 180.0:
+            raise ValueError("Longitude must be between -180.0 and 180.0 degrees.")
+        return v

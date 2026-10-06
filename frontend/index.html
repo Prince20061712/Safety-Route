@@ -251,6 +251,26 @@
           </button>
         </div>
 
+        <!-- Location Actions Bar (Current Location & Map Click Selection) -->
+        <div class="location-actions-bar">
+          <button type="button" class="btn-location-action" id="btn-use-location" onclick="useCurrentLocation()" title="Use browser GPS geolocation for starting point">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+            </svg>
+            <span>My Location</span>
+          </button>
+          <button type="button" class="btn-location-action" id="btn-map-origin" onclick="toggleMapClickMode('origin')" title="Click on the map to choose starting point">
+            <span>📍 Map: Start</span>
+          </button>
+          <button type="button" class="btn-location-action" id="btn-map-dest" onclick="toggleMapClickMode('destination')" title="Click on the map to choose destination">
+            <span>🏁 Map: Dest</span>
+          </button>
+        </div>
+
+        <div id="map-click-notice" class="map-click-notice" style="display:none;"></div>
+
+
 
         <!-- Route Presets -->
         <div class="presets-container">
@@ -313,11 +333,11 @@
     };
   </script>
 
-  <!-- App scripts (v=4.5) -->
-  <script src="js/api_client.js?v=4.5"></script>
-  <script src="js/route_renderer.js?v=4.5"></script>
-  <script src="js/ui.js?v=4.5"></script>
-  <script src="js/map.js?v=4.5"></script>
+  <!-- App scripts (v=4.6) -->
+  <script src="js/api_client.js?v=4.6"></script>
+  <script src="js/route_renderer.js?v=4.6"></script>
+  <script src="js/ui.js?v=4.6"></script>
+  <script src="js/map.js?v=4.6"></script>
 
   <!-- Google Maps SDK -->
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpgvr7co82pYYNVAKVdSshrcLKYcn9syI&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>

@@ -14,11 +14,36 @@ if (typeof window !== "undefined" && (window.location.hostname === "[::]" || win
 let googleMap = null;
 let currentRoutes = [];
 
+// Canonical Frontend Location State Model
+const locationState = {
+  origin: {
+    placeId: null,
+    name: "Bandra West, Mumbai",
+    formattedAddress: "Bandra West, Mumbai",
+    lat: 19.0596,
+    lng: 72.8295,
+    source: "preset",
+  },
+  destination: {
+    placeId: null,
+    name: "Juhu Beach, Mumbai",
+    formattedAddress: "Juhu Beach, Mumbai",
+    lat: 19.1075,
+    lng: 72.8263,
+    source: "preset",
+  },
+  mapClickTarget: null, // null | "origin" | "destination"
+};
+
+let originPreviewMarker = null;
+let destPreviewMarker = null;
+
 // Default Map Center: Mumbai (Bandra-Worli area)
 const DEFAULT_CENTER = { lat: 19.0544, lng: 72.8405 };
 
 // Default fallback destination (Juhu Beach)
-const DEFAULT_DESTINATION = { lat: 19.0948, lng: 72.8258 };
+const DEFAULT_DESTINATION = { lat: 19.1075, lng: 72.8263 };
+
 
 // Modern Dark Theme Styling for Google Maps
 const GOOGLE_MAPS_DARK_STYLE = [
@@ -137,12 +162,114 @@ function initGoogleMap() {
     // Check Backend Service Health
     checkApiConnection();
 
+    // Synchronize Initial Preview Markers
+    updatePreviewMarkers();
+
     // Trigger Initial Search
     setTimeout(() => {
       runSearch();
     }, 400);
   } catch (error) {
     console.error("Error creating Google Map instance:", error);
+  }
+}
+
+/**
+ * Synchronize Start (A) and Destination (B) preview markers on the Google Map.
+ */
+function updatePreviewMarkers() {
+  if (!googleMap || !window.google || !google.maps) return;
+
+  // Origin Marker (A - Green)
+  if (locationState.origin && locationState.origin.lat && locationState.origin.lng) {
+    const pos = { lat: Number(locationState.origin.lat), lng: Number(locationState.origin.lng) };
+    if (!originPreviewMarker) {
+      originPreviewMarker = new google.maps.Marker({
+        position: pos,
+        map: googleMap,
+        label: { text: "A", color: "#ffffff", fontWeight: "bold" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 13,
+          fillColor: "#22c55e",
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: 2,
+        },
+        title: locationState.origin.name || "Starting Point",
+      });
+    } else {
+      originPreviewMarker.setPosition(pos);
+      originPreviewMarker.setTitle(locationState.origin.name || "Starting Point");
+      originPreviewMarker.setMap(googleMap);
+    }
+  } else if (originPreviewMarker) {
+    originPreviewMarker.setMap(null);
+  }
+
+  // Destination Marker (B - Red)
+  if (locationState.destination && locationState.destination.lat && locationState.destination.lng) {
+    const pos = { lat: Number(locationState.destination.lat), lng: Number(locationState.destination.lng) };
+    if (!destPreviewMarker) {
+      destPreviewMarker = new google.maps.Marker({
+        position: pos,
+        map: googleMap,
+        label: { text: "B", color: "#ffffff", fontWeight: "bold" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 13,
+          fillColor: "#ef4444",
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: 2,
+        },
+        title: locationState.destination.name || "Destination",
+      });
+    } else {
+      destPreviewMarker.setPosition(pos);
+      destPreviewMarker.setTitle(locationState.destination.name || "Destination");
+      destPreviewMarker.setMap(googleMap);
+    }
+  } else if (destPreviewMarker) {
+    destPreviewMarker.setMap(null);
+  }
+}
+
+/**
+ * Toggle interactive map click mode for origin or destination.
+ */
+function toggleMapClickMode(target) {
+  if (locationState.mapClickTarget === target) {
+    locationState.mapClickTarget = null;
+  } else {
+    locationState.mapClickTarget = target;
+  }
+  updateMapClickUI();
+}
+window.toggleMapClickMode = toggleMapClickMode;
+
+/**
+ * Update UI feedback for map click selection mode.
+ */
+function updateMapClickUI() {
+  const btnOrig = document.getElementById("btn-map-origin");
+  const btnDest = document.getElementById("btn-map-dest");
+  const notice = document.getElementById("map-click-notice");
+
+  btnOrig?.classList.toggle("active-click-mode", locationState.mapClickTarget === "origin");
+  btnDest?.classList.toggle("active-click-mode", locationState.mapClickTarget === "destination");
+
+  if (notice) {
+    if (locationState.mapClickTarget === "origin") {
+      notice.style.display = "flex";
+      notice.innerHTML = `<span>📍 Click anywhere on map to set <b>Starting Location</b></span><button type="button" onclick="toggleMapClickMode('origin')" style="background:none;border:none;cursor:pointer;font-weight:bold;color:#991b1b;">✕</button>`;
+    } else if (locationState.mapClickTarget === "destination") {
+      notice.style.display = "flex";
+      notice.innerHTML = `<span>🏁 Click anywhere on map to set <b>Destination</b></span><button type="button" onclick="toggleMapClickMode('destination')" style="background:none;border:none;cursor:pointer;font-weight:bold;color:#991b1b;">✕</button>`;
+    } else {
+      notice.style.display = "none";
+      notice.innerHTML = "";
+    }
   }
 }
 
@@ -191,11 +318,11 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
     dropdownEl.innerHTML = items
       .map(
         (it, idx) => `
-        <div class="place-item" data-index="${idx}" title="${escapeHtml(it.name)}">
+        <div class="place-item" data-index="${idx}" title="${escapeHtml(it.name || it.description)}">
           <div class="place-item-icon">${pinIconSvg}</div>
           <div class="place-item-text">
-            <span class="place-item-name">${escapeHtml(it.name)}</span>
-            <span class="place-item-address">${escapeHtml(it.address)}</span>
+            <span class="place-item-name">${escapeHtml(it.name || it.description)}</span>
+            <span class="place-item-address">${escapeHtml(it.address || it.description || "")}</span>
           </div>
         </div>
       `
@@ -215,30 +342,69 @@ function setupPlacesAutocomplete(inputId, dropdownId) {
     });
   };
 
-  const selectItem = (index) => {
+  const selectItem = async (index) => {
     if (index < 0 || index >= currentSuggestions.length) return;
     const item = currentSuggestions[index];
-    inputEl.value = item.name;
-    inputEl.dataset.lat = String(item.lat);
-    inputEl.dataset.lng = String(item.lng);
-    inputEl.classList.remove("input-invalid");
-    inputEl.setCustomValidity("");
+
     dropdownEl.style.display = "none";
     inputEl.setAttribute("aria-expanded", "false");
 
-    console.info(`Selected place "${item.name}":`, { lat: item.lat, lng: item.lng });
+    let resolvedLat = item.lat;
+    let resolvedLng = item.lng;
+    let formattedAddr = item.address || item.name || item.description;
 
-    if (googleMap && window.google) {
-      googleMap.panTo({ lat: item.lat, lng: item.lng });
+    // If item has place_id and missing coordinates, resolve via backend details
+    if (item.place_id && (resolvedLat === undefined || resolvedLng === undefined)) {
+      inputEl.value = `Loading "${item.name || item.description}"...`;
+      try {
+        const details = await window.ApiClient.getPlaceDetails(item.place_id);
+        if (details && details.location) {
+          resolvedLat = details.location.lat;
+          resolvedLng = details.location.lng;
+          formattedAddr = details.formatted_address || item.name;
+        }
+      } catch (detErr) {
+        console.warn("Place details error:", detErr);
+      }
     }
 
-    // Auto-search if both endpoints are filled
-    const otherId = inputId === "origin-input" ? "dest-input" : "origin-input";
-    const otherVal = document.getElementById(otherId)?.value?.trim();
-    if (otherVal) {
+    inputEl.value = item.name || formattedAddr;
+    if (resolvedLat !== undefined && resolvedLng !== undefined) {
+      inputEl.dataset.lat = String(resolvedLat);
+      inputEl.dataset.lng = String(resolvedLng);
+      if (item.place_id) inputEl.dataset.placeId = item.place_id;
+
+      const isOrigin = inputId === "origin-input";
+      const locObj = {
+        placeId: item.place_id || null,
+        name: item.name || item.description,
+        formattedAddress: formattedAddr,
+        lat: Number(resolvedLat),
+        lng: Number(resolvedLng),
+        source: "places",
+      };
+
+      if (isOrigin) {
+        locationState.origin = locObj;
+      } else {
+        locationState.destination = locObj;
+      }
+
+      updatePreviewMarkers();
+      if (googleMap && window.google) {
+        googleMap.panTo({ lat: Number(resolvedLat), lng: Number(resolvedLng) });
+      }
+    }
+
+    inputEl.classList.remove("input-invalid");
+    inputEl.setCustomValidity("");
+
+    // Auto-search if both endpoints are populated
+    if (locationState.origin.lat && locationState.destination.lat) {
       runSearch();
     }
   };
+
 
   inputEl.addEventListener("input", (e) => {
     delete inputEl.dataset.lat;
@@ -372,7 +538,7 @@ async function geocodeAddress(inputStr, inputEl = null) {
   // 4. Direct Photon API query with Mumbai spatial bias
   try {
     const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanStr)}&lat=19.0760&lon=72.8777&limit=3`;
-    const resp = await fetch(photonUrl);
+    const resp = await window.ApiClient.fetchWithTimeout(photonUrl, {}, 5000);
     if (resp.ok) {
       const data = await resp.json();
       if (data.features && data.features.length > 0) {
@@ -422,7 +588,7 @@ async function geocodeAddress(inputStr, inputEl = null) {
     if (!q || q.length < 3) continue;
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&viewbox=72.70,19.35,73.15,18.85&q=${encodeURIComponent(q)}`;
-      const resp = await fetch(url, { headers: { "Accept-Language": "en" } });
+      const resp = await window.ApiClient.fetchWithTimeout(url, { headers: { "Accept-Language": "en" } }, 5000);
       if (resp.ok) {
         const data = await resp.json();
         if (data && data.length > 0) {
@@ -444,32 +610,72 @@ async function geocodeAddress(inputStr, inputEl = null) {
 
 /**
  * Handle user clicking on map to choose origin and destination.
+ * Reverse geocodes clicked coordinates and updates normalized locationState.
  */
-function handleMapCoordinateClick(lat, lng) {
+async function handleMapCoordinateClick(lat, lng) {
   const originInput = document.getElementById("origin-input");
   const destInput = document.getElementById("dest-input");
 
+  // Determine target field from active click mode or empty field
+  const target = locationState.mapClickTarget || (!locationState.origin.lat ? "origin" : "destination");
+  const isOrigin = target === "origin";
+  const inputEl = isOrigin ? originInput : destInput;
+
   const coordsStr = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-  const setCoordinates = (input, value) => {
-    input.value = value;
-    input.dataset.lat = String(lat);
-    input.dataset.lng = String(lng);
-    input.classList.remove("input-invalid");
-    input.setCustomValidity("");
+  if (inputEl) {
+    inputEl.value = `Resolving (${coordsStr})...`;
+    inputEl.dataset.lat = String(lat);
+    inputEl.dataset.lng = String(lng);
+  }
+
+  // Reverse geocode via backend API
+  let resolvedAddress = coordsStr;
+  let placeId = null;
+  try {
+    const rev = await window.ApiClient.reverseGeocode(lat, lng);
+    if (rev && rev.formatted_address) {
+      resolvedAddress = rev.formatted_address;
+      placeId = rev.place_id || null;
+    }
+  } catch (geoErr) {
+    console.warn("Reverse geocode on map click:", geoErr);
+  }
+
+  const locObj = {
+    placeId: placeId,
+    name: resolvedAddress.split(",")[0] || resolvedAddress,
+    formattedAddress: resolvedAddress,
+    lat: Number(lat),
+    lng: Number(lng),
+    source: "map_click",
   };
 
-  if (!originInput.value) {
-    setCoordinates(originInput, coordsStr);
-  } else if (!destInput.value) {
-    setCoordinates(destInput, coordsStr);
-    runSearch();
+  if (isOrigin) {
+    locationState.origin = locObj;
   } else {
-    setCoordinates(originInput, coordsStr);
-    delete destInput.dataset.lat;
-    delete destInput.dataset.lng;
-    destInput.value = "";
+    locationState.destination = locObj;
+  }
+
+  if (inputEl) {
+    inputEl.value = resolvedAddress;
+    inputEl.dataset.lat = String(lat);
+    inputEl.dataset.lng = String(lng);
+    if (placeId) inputEl.dataset.placeId = placeId;
+    inputEl.classList.remove("input-invalid");
+    inputEl.setCustomValidity("");
+  }
+
+  // Reset map click mode
+  locationState.mapClickTarget = null;
+  updateMapClickUI();
+  updatePreviewMarkers();
+
+  // If both are filled, evaluate routes automatically
+  if (locationState.origin.lat && locationState.destination.lat) {
+    runSearch();
   }
 }
+
 
 /**
  * Check backend connection status and update UI badge.
@@ -621,10 +827,23 @@ async function runSearch() {
   // Map "best" mode to driving with optimal tradeoff selection
   const apiTravelMode = currentTravelMode === "best" ? "driving" : currentTravelMode;
 
+  let origin = null;
+  let destination = null;
+
   try {
-    let origin = null;
     if (originStr && originStr.trim()) {
-      origin = await geocodeAddress(originStr, originEl);
+      if (locationState.origin.lat && locationState.origin.lng && originEl.dataset.lat) {
+        origin = {
+          lat: locationState.origin.lat,
+          lng: locationState.origin.lng,
+          place_id: locationState.origin.placeId || undefined,
+          name: locationState.origin.name || undefined,
+          formatted_address: locationState.origin.formattedAddress || undefined,
+          source: locationState.origin.source || undefined,
+        };
+      } else {
+        origin = await geocodeAddress(originStr, originEl);
+      }
       if (!origin) {
         originEl.classList.add("input-invalid");
         originEl.setCustomValidity("Choose a suggested place or enter a valid address or coordinate.");
@@ -632,9 +851,19 @@ async function runSearch() {
       }
     }
 
-    let destination = null;
     if (destStr && destStr.trim()) {
-      destination = await geocodeAddress(destStr, destEl);
+      if (locationState.destination.lat && locationState.destination.lng && destEl.dataset.lat) {
+        destination = {
+          lat: locationState.destination.lat,
+          lng: locationState.destination.lng,
+          place_id: locationState.destination.placeId || undefined,
+          name: locationState.destination.name || undefined,
+          formatted_address: locationState.destination.formattedAddress || undefined,
+          source: locationState.destination.source || undefined,
+        };
+      } else {
+        destination = await geocodeAddress(destStr, destEl);
+      }
       if (!destination) {
         destEl.classList.add("input-invalid");
         destEl.setCustomValidity("Choose a suggested place or enter a valid address or coordinate.");
@@ -643,6 +872,9 @@ async function runSearch() {
     }
 
     const routes = await window.ApiClient.fetchRoutes(origin, destination, null, apiTravelMode);
+    if (!Array.isArray(routes) || routes.length === 0) {
+      throw new Error("No route alternatives were returned for these locations.");
+    }
     currentRoutes = routes;
 
     // Update vehicle mode ETAs based on calculated route
@@ -653,7 +885,7 @@ async function runSearch() {
     if (googleMap) {
       window.RouteRenderer.renderRoutes(routes, googleMap, (selectedIndex) => {
         window.onRouteSelected(selectedIndex);
-      });
+      }, { origin, destination });
     }
 
     // Render Sidebar Route Cards
@@ -665,10 +897,21 @@ async function runSearch() {
       console.warn(err.message);
       return;
     }
+
+    const banner = document.getElementById("config-banner");
+    if (err.message && (err.message.includes("LOCATION_OUTSIDE_REGION") || err.message.includes("outside the active"))) {
+      if (banner) {
+        banner.style.display = "flex";
+        banner.querySelector("div").innerHTML = `<b>Region Limit:</b> Selected location is outside the active SafeRoute risk region (Mumbai MMR).`;
+      }
+      alert("Selected location is outside the active SafeRoute risk region (Mumbai MMR). Please select locations within Mumbai.");
+      return;
+    }
+
     console.warn("API route request fallback:", err);
 
-    const origin = (await geocodeAddress(originStr, originEl)) || DEFAULT_CENTER;
-    const destination = (await geocodeAddress(destStr, destEl)) || DEFAULT_DESTINATION;
+    origin = origin || (await geocodeAddress(originStr, originEl)) || DEFAULT_CENTER;
+    destination = destination || (await geocodeAddress(destStr, destEl)) || DEFAULT_DESTINATION;
 
     const demoRoutes = getSyntheticDemoRoutes(origin, destination, currentTravelMode);
     currentRoutes = demoRoutes;
@@ -679,7 +922,7 @@ async function runSearch() {
     if (googleMap) {
       window.RouteRenderer.renderRoutes(demoRoutes, googleMap, (selectedIndex) => {
         window.onRouteSelected(selectedIndex);
-      });
+      }, { origin, destination });
     }
 
     window.UI.renderRouteCards(demoRoutes, (selectedIndex) => {
@@ -710,12 +953,12 @@ window.onRouteSelected = function (routeIndex) {
  */
 function useCurrentLocation() {
   if (!navigator.geolocation) {
-    alert("Geolocation is not supported by your browser.");
+    alert("Geolocation is not supported by your browser. You can search for your starting location instead.");
     return;
   }
 
   // Visual feedback on button
-  const locateBtn = document.querySelector(".btn-locate-inline");
+  const locateBtn = document.querySelector(".btn-locate-inline") || document.getElementById("btn-use-location");
   const origBtnText = locateBtn ? locateBtn.textContent : "";
   if (locateBtn) locateBtn.textContent = "⏳ Locating...";
 
@@ -726,7 +969,7 @@ function useCurrentLocation() {
   };
 
   navigator.geolocation.getCurrentPosition(
-    (position) => {
+    async (position) => {
       if (locateBtn) locateBtn.textContent = origBtnText;
 
       const userLat = position.coords.latitude;
@@ -735,61 +978,68 @@ function useCurrentLocation() {
       const lngStr = userLng.toFixed(4);
 
       const originInput = document.getElementById("origin-input");
-      originInput.value = `${latStr}, ${lngStr}`;
+      originInput.value = `Resolving GPS (${latStr}, ${lngStr})...`;
       originInput.dataset.lat = String(userLat);
       originInput.dataset.lng = String(userLng);
       originInput.classList.remove("input-invalid");
       originInput.setCustomValidity("");
 
-      // Check if location is inside Mumbai MMR bounding box (18.89-19.275, 72.75-73.05)
-      const inMumbai = (userLat >= 18.89 && userLat <= 19.275 && userLng >= 72.75 && userLng <= 73.05);
-
-      const banner = document.getElementById("config-banner");
-      if (banner) {
-        banner.style.display = "flex";
-        if (inMumbai) {
-          banner.querySelector("div").innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><b>Location set:</b> (${latStr}, ${lngStr})</span>`;
-        } else {
-          banner.querySelector("div").innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><b>Location set:</b> (${latStr}, ${lngStr})</span><br/><small style="color: #cbd5e1;">Outside Mumbai MMR. SafeRoute risk predictions are tailored for Mumbai MMR.</small>`;
+      let resolvedAddress = `${latStr}, ${lngStr}`;
+      let placeId = null;
+      try {
+        const rev = await window.ApiClient.reverseGeocode(userLat, userLng);
+        if (rev && rev.formatted_address) {
+          resolvedAddress = rev.formatted_address;
+          placeId = rev.place_id || null;
         }
+      } catch (err) {
+        console.warn("Reverse geocode for current location:", err);
       }
 
-      // Set nearby local destination if destination was previously empty or far away
-      const currentDest = parseCoordinate(document.getElementById("dest-input").value);
-      const isFar = !currentDest || Math.abs(currentDest.lat - userLat) > 0.5 || Math.abs(currentDest.lng - userLng) > 0.5;
+      locationState.origin = {
+        placeId: placeId,
+        name: resolvedAddress.split(",")[0] || "My Current Location",
+        formattedAddress: resolvedAddress,
+        lat: Number(userLat),
+        lng: Number(userLng),
+        source: "current_location",
+      };
 
-      if (isFar) {
-        const localDestLat = (userLat + 0.025).toFixed(4);
-        const localDestLng = (userLng + 0.020).toFixed(4);
-        document.getElementById("dest-input").value = `${localDestLat}, ${localDestLng}`;
-        document.getElementById("dest-input").dataset.lat = localDestLat;
-        document.getElementById("dest-input").dataset.lng = localDestLng;
-      }
+      originInput.value = resolvedAddress;
+      originInput.dataset.lat = String(userLat);
+      originInput.dataset.lng = String(userLng);
+      if (placeId) originInput.dataset.placeId = placeId;
+
+      updatePreviewMarkers();
 
       if (googleMap) {
-        googleMap.setCenter({ lat: userLat, lng: userLng });
-        googleMap.setZoom(13);
+        googleMap.panTo({ lat: userLat, lng: userLng });
+        googleMap.setZoom(14);
       }
-      runSearch();
+
+      // If destination already filled, auto-calculate route
+      if (locationState.destination && locationState.destination.lat) {
+        runSearch();
+      }
     },
     (error) => {
       if (locateBtn) locateBtn.textContent = origBtnText;
 
-      let guidance = "";
+      let guidance = "Location access was denied. You can search for your starting location instead.";
       switch (error.code) {
         case error.PERMISSION_DENIED:
-          guidance = "Location access was denied.\n\nTo allow it:\n1. Click the site settings/lock icon in your browser's address bar.\n2. Set 'Location' to 'Allow'.\n3. Also check macOS: System Settings > Privacy & Security > Location Services > Enable for your browser.";
+          guidance = "Location access was denied. You can search for your starting location instead.";
           break;
         case error.POSITION_UNAVAILABLE:
-          guidance = "Location information is unavailable on this device.\n\nMake sure macOS Location Services is enabled under System Settings > Privacy & Security > Location Services.";
+          guidance = "Location information is unavailable on this device. You can search for your starting location instead.";
           break;
         case error.TIMEOUT:
-          guidance = "The location request timed out. Please try again or use the Mumbai presets.";
+          guidance = "The location request timed out. Please try again or search for your starting location.";
           break;
         default:
-          guidance = error.message;
+          guidance = error.message || guidance;
       }
-      alert(`Could not retrieve location:\n\n${guidance}`);
+      alert(`Location notice: ${guidance}`);
     },
     geoOptions
   );
@@ -799,8 +1049,14 @@ function useCurrentLocation() {
  * Apply preset location coordinate pairs.
  */
 function setPreset(originLat, originLng, destLat, destLng) {
-  document.getElementById("origin-input").value = `${originLat}, ${originLng}`;
-  document.getElementById("dest-input").value = `${destLat}, ${destLng}`;
+  const originInput = document.getElementById("origin-input");
+  const destInput = document.getElementById("dest-input");
+  originInput.value = `${originLat}, ${originLng}`;
+  destInput.value = `${destLat}, ${destLng}`;
+  originInput.dataset.lat = String(originLat);
+  originInput.dataset.lng = String(originLng);
+  destInput.dataset.lat = String(destLat);
+  destInput.dataset.lng = String(destLng);
   runSearch();
 }
 
@@ -808,9 +1064,61 @@ function setPreset(originLat, originLng, destLat, destLng) {
  * Apply preset real text addresses or landmark names.
  */
 function setPresetAddress(originAddress, destAddress) {
-  document.getElementById("origin-input").value = originAddress;
-  document.getElementById("dest-input").value = destAddress;
+  const originInput = document.getElementById("origin-input");
+  const destInput = document.getElementById("dest-input");
+  originInput.value = originAddress;
+  destInput.value = destAddress;
+  delete originInput.dataset.lat;
+  delete originInput.dataset.lng;
+  delete destInput.dataset.lat;
+  delete destInput.dataset.lng;
   runSearch();
+}
+
+function encodePolyline(points) {
+  let encoded = "";
+  let previousLat = 0;
+  let previousLng = 0;
+
+  points.forEach(({ lat, lng }) => {
+    const latValue = Math.round(lat * 1e5);
+    const lngValue = Math.round(lng * 1e5);
+    [latValue - previousLat, lngValue - previousLng].forEach((delta) => {
+      let value = delta < 0 ? ~(delta << 1) : delta << 1;
+      while (value >= 0x20) {
+        encoded += String.fromCharCode((0x20 | (value & 0x1f)) + 63);
+        value >>= 5;
+      }
+      encoded += String.fromCharCode(value + 63);
+    });
+    previousLat = latValue;
+    previousLng = lngValue;
+  });
+
+  return encoded;
+}
+
+function buildFallbackPath(origin, destination, latOffset = 0, lngOffset = 0) {
+  const points = [];
+  const count = 16;
+  for (let index = 0; index < count; index += 1) {
+    const progress = index / (count - 1);
+    const curve = Math.sin(Math.PI * progress);
+    points.push({
+      lat: origin.lat + (destination.lat - origin.lat) * progress + latOffset * curve,
+      lng: origin.lng + (destination.lng - origin.lng) * progress + lngOffset * curve,
+    });
+  }
+  return points;
+}
+
+function distanceBetweenCoordinates(origin, destination) {
+  const latFactor = 111320;
+  const lngFactor = 111320 * Math.cos(((origin.lat + destination.lat) / 2) * Math.PI / 180);
+  return Math.round(Math.hypot(
+    (destination.lat - origin.lat) * latFactor,
+    (destination.lng - origin.lng) * lngFactor,
+  ));
 }
 
 /**
@@ -822,15 +1130,42 @@ function swapLocations() {
   const destEl   = document.getElementById("dest-input");
   if (!originEl || !destEl) return;
 
-  const tmp = originEl.value;
+  const tmpVal = originEl.value;
   originEl.value = destEl.value;
-  destEl.value = tmp;
+  destEl.value = tmpVal;
+
+  const tmpOriginLoc = { ...locationState.origin };
+  locationState.origin = { ...locationState.destination };
+  locationState.destination = tmpOriginLoc;
+
+  const originLat = originEl.dataset.lat;
+  const originLng = originEl.dataset.lng;
+  const originPlace = originEl.dataset.placeId;
+  originEl.dataset.lat = destEl.dataset.lat || "";
+  originEl.dataset.lng = destEl.dataset.lng || "";
+  if (destEl.dataset.placeId) originEl.dataset.placeId = destEl.dataset.placeId; else delete originEl.dataset.placeId;
+
+  destEl.dataset.lat = originLat || "";
+  destEl.dataset.lng = originLng || "";
+  if (originPlace) destEl.dataset.placeId = originPlace; else delete destEl.dataset.placeId;
+
+  if (!originEl.dataset.lat) delete originEl.dataset.lat;
+  if (!originEl.dataset.lng) delete originEl.dataset.lng;
+  if (!destEl.dataset.lat) delete destEl.dataset.lat;
+  if (!destEl.dataset.lng) delete destEl.dataset.lng;
+
+  updatePreviewMarkers();
 
   // Spin animation
   const btn = document.getElementById("btn-swap");
   if (btn) {
     btn.classList.add("spinning");
     setTimeout(() => btn.classList.remove("spinning"), 400);
+  }
+
+  // If both endpoints populated, recalculate routes
+  if (locationState.origin.lat && locationState.destination.lat) {
+    runSearch();
   }
 }
 window.swapLocations = swapLocations;
@@ -854,14 +1189,20 @@ window.gm_authFailure = function () {
  * Uses Mumbai-area coordinates for offline/demo mode.
  */
 function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
+  const fallbackDistance = Math.max(100, distanceBetweenCoordinates(origin, destination));
+  const directPath = buildFallbackPath(origin, destination);
+  const northernPath = buildFallbackPath(origin, destination, 0.008, 0.006);
+  const southernPath = buildFallbackPath(origin, destination, -0.007, -0.008);
+  const baseEta = Math.max(120, Math.round(fallbackDistance / 8));
+
   if (mode === "transit") {
     return [
       {
         route_index: 0,
         summary: "Western Railway Local: Bandra → Vile Parle (3 stops)",
-        polyline: "mfe~F`abjVq@fCo@nBe@jAeAwCe@yAc@u@u@_Bs@aBi@u@i@_Ak@s@g@u@a@q@Yw@Wo@Us@Ws@y@iCu@qCi@_Bi@eBy@gCu@_Cq@yBg@qAa@gAi@mAYe@Uo@So@Uq@q@aCo@yBa@eAi@qAYa@w@vBg@`Be@jAg@lAc@rA_@x@",
+        polyline: encodePolyline(directPath),
         eta_sec: 1980,
-        distance_m: 8420,
+        distance_m: fallbackDistance,
         risk_score: 0.28,
         risk_level: "low",
         data_coverage: 0.90,
@@ -875,9 +1216,9 @@ function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
       {
         route_index: 1,
         summary: "Metro Line 1 (Blue Line): WEH Metro → D.N. Nagar",
-        polyline: "mfe~F`abjVs@lDk@pCw@rCe@fAg@jAm@~Ac@lAq@hBm@|Ao@`Bk@~Ag@fAc@lA",
+        polyline: encodePolyline(northernPath),
         eta_sec: 2520,
-        distance_m: 11200,
+        distance_m: Math.round(fallbackDistance * 1.12),
         risk_score: 0.35,
         risk_level: "low",
         data_coverage: 0.82,
@@ -909,9 +1250,9 @@ function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
     {
       route_index: 0,
       summary: `via SV Road & Juhu Tara Road${modeSuffix}`,
-      polyline: "mfe~F`abjVq@fCo@nBe@jA]z@_@~@Ul@S`@Q^U^UZUZYZW\\W`@Y^Y`@Wb@Wb@Ub@Ub@U`@U`@S`@S`@Q`@Q`@O`@O`@M`@M",
-      eta_sec: Math.round(1320 * modeMultiplier),
-      distance_m: 8400,
+      polyline: encodePolyline(directPath),
+      eta_sec: Math.round(baseEta * modeMultiplier),
+      distance_m: fallbackDistance,
       risk_score: 0.24,
       risk_level: "low",
       data_coverage: 0.85,
@@ -925,9 +1266,9 @@ function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
     {
       route_index: 1,
       summary: `via Western Express Highway${modeSuffix}`,
-      polyline: "mfe~F`abjVs@lDk@pCw@rCe@fAg@jAm@~Ac@lAq@hBm@|Ao@`Bk@~Ag@fAc@lA",
-      eta_sec: Math.round(1140 * modeMultiplier),
-      distance_m: 7200,
+      polyline: encodePolyline(northernPath),
+      eta_sec: Math.round(baseEta * 1.15 * modeMultiplier),
+      distance_m: Math.round(fallbackDistance * 1.12),
       risk_score: 0.68,
       risk_level: "medium",
       data_coverage: 0.72,
@@ -941,9 +1282,9 @@ function getSyntheticDemoRoutes(origin, destination, mode = "driving") {
     {
       route_index: 2,
       summary: `via Link Road & Versova${modeSuffix}`,
-      polyline: "mfe~F`abjVw@`F_@`Da@nC_@pBs@pCc@`Be@jAg@lAc@rA_@x@_@|@e@v@g@~@e@z@e@v@i@z@i@~@",
-      eta_sec: Math.round(1260 * modeMultiplier),
-      distance_m: 9100,
+      polyline: encodePolyline(southernPath),
+      eta_sec: Math.round(baseEta * 1.25 * modeMultiplier),
+      distance_m: Math.round(fallbackDistance * 1.20),
       risk_score: 0.74,
       risk_level: "high",
       data_coverage: 0.68,
@@ -967,6 +1308,8 @@ window.setPresetAddress = setPresetAddress;
 window.selectTravelMode = selectTravelMode;
 window.clearInputs = clearInputs;
 window.updateIndicatorPosition = updateIndicatorPosition;
+window.locationState = locationState;
+window.updatePreviewMarkers = updatePreviewMarkers;
 
 // Window resize listener to keep slider bar aligned
 window.addEventListener("resize", updateIndicatorPosition);

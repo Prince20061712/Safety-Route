@@ -11,7 +11,9 @@ from api.dependencies import get_config, get_risk_lookup
 from api.schemas.request_models import RouteRequest
 from api.schemas.response_models import RouteResponse
 from api.services.route_service import RouteService
+from src.utils.io_utils import get_active_region
 from src.utils.logger import get_logger
+from src.utils.region_validator import is_in_region, validate_point_in_region
 
 logger = get_logger(__name__)
 router = APIRouter(tags=["Routing & Risk"])
@@ -45,15 +47,50 @@ async def evaluate_driving_routes(
     Raises:
         HTTPException: If routing or risk computation encounters an unrecoverable failure.
     """
+    region = get_active_region()
+    origin_lat, origin_lng = float(payload.origin.lat), float(payload.origin.lng)
+    dest_lat, dest_lng = float(payload.destination.lat), float(payload.destination.lng)
+
     logger.info(
-        f"POST /routes received: origin=({payload.origin.lat}, {payload.origin.lng}), "
-        f"destination=({payload.destination.lat}, {payload.destination.lng})"
+        f"POST /routes received: origin=({origin_lat}, {origin_lng}), "
+        f"destination=({dest_lat}, {dest_lng}), region={region}, "
+        f"validate_region={payload.validate_region}"
     )
+
+    # ── Region Validation ────────────────────────────────────────────────────
+    if payload.validate_region:
+        # Strictly enforce active region
+        orig_valid, orig_err = validate_point_in_region(origin_lat, origin_lng, region)
+        if not orig_valid:
+            logger.warning(f"Origin outside active region '{region}': {orig_err}")
+            raise HTTPException(status_code=400, detail=orig_err)
+
+        dest_valid, dest_err = validate_point_in_region(dest_lat, dest_lng, region)
+        if not dest_valid:
+            logger.warning(f"Destination outside active region '{region}': {dest_err}")
+            raise HTTPException(status_code=400, detail=dest_err)
+    else:
+        # Reject coordinates that fall completely outside all supported SafeRoute regions
+        in_mumbai = is_in_region(origin_lat, origin_lng, "mumbai_mmr") and is_in_region(dest_lat, dest_lng, "mumbai_mmr")
+        in_us = is_in_region(origin_lat, origin_lng, "development_us") and is_in_region(dest_lat, dest_lng, "development_us")
+
+        if not in_mumbai and not in_us:
+            # Completely outside any valid coverage model
+            err_payload = {
+                "error": "LOCATION_OUTSIDE_REGION",
+                "message": (
+                    f"Selected locations are outside active SafeRoute coverage ({region}). "
+                    f"Please choose locations within the designated region."
+                ),
+                "region": region,
+            }
+            logger.warning(f"Locations outside any supported region: {err_payload}")
+            raise HTTPException(status_code=400, detail=err_payload)
 
     try:
         route_service = RouteService(risk_lookup_df=risk_lookup, config=config)
-        origin_dict = {"lat": payload.origin.lat, "lng": payload.origin.lng}
-        dest_dict = {"lat": payload.destination.lat, "lng": payload.destination.lng}
+        origin_dict = {"lat": origin_lat, "lng": origin_lng}
+        dest_dict = {"lat": dest_lat, "lng": dest_lng}
 
         evaluated = route_service.evaluate_routes(
             origin=origin_dict,
@@ -64,6 +101,8 @@ async def evaluate_driving_routes(
 
         return RouteResponse(routes=evaluated)
 
+    except HTTPException:
+        raise
     except ValueError as val_err:
         logger.error(f"Routing validation error: {val_err}")
         raise HTTPException(status_code=400, detail=str(val_err))

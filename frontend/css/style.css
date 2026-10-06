@@ -536,6 +536,63 @@ body {
   transition: transform 0.35s ease;
 }
 
+/* ── Location Action Buttons ─────────────────────────────────────────────── */
+.location-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px 0;
+}
+
+.btn-location-action {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border-shadow);
+  border-radius: var(--r-md);
+  padding: 6px 6px;
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: var(--shadow-sharp);
+  transition: all var(--t-fast) var(--ease-smooth);
+  white-space: nowrap;
+}
+
+.btn-location-action:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-card);
+  transform: translateY(-1px);
+}
+
+.btn-location-action.active-click-mode {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px rgba(255, 71, 87, 0.4);
+}
+
+.map-click-notice {
+  font-size: 11px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  background: #fef2f2;
+  color: #991b1b;
+  border-left: 3px solid var(--accent);
+  margin: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 /* ── 8c. Places Autocomplete Dropdown ───────────────────────────────────── */
 .autocomplete-container {
   position: relative;

@@ -20,9 +20,10 @@ const RouteRenderer = {
    * Render alternative routes with risk color encoding on the Google Map instance.
    * @param {Array} routes List of evaluated route objects.
    * @param {google.maps.Map} map Google Map instance.
-   * @param {Function} onSelectRoute Callback invoked when a route is clicked.
+  * @param {Function} onSelectRoute Callback invoked when a route is clicked.
+  * @param {{origin: {lat: number, lng: number}, destination: {lat: number, lng: number}}} endpoints Resolved input endpoints.
    */
-  renderRoutes(routes, map, onSelectRoute) {
+  renderRoutes(routes, map, onSelectRoute, endpoints = null) {
     this.clearMap();
 
     if (!map || !routes || routes.length === 0 || !window.google || !google.maps) {
@@ -30,6 +31,10 @@ const RouteRenderer = {
     }
 
     const bounds = new google.maps.LatLngBounds();
+    const originPosition = endpoints?.origin || null;
+    const destinationPosition = endpoints?.destination || null;
+    if (originPosition) bounds.extend(originPosition);
+    if (destinationPosition) bounds.extend(destinationPosition);
 
     // Sort: non-recommended first, recommended rendered on top
     const sortedRoutes = [...routes].sort((a, b) => (a.is_recommended ? 1 : -1));
@@ -128,9 +133,11 @@ const RouteRenderer = {
       const coords = this._decodePolyline(firstRoute.polyline);
 
       if (coords.length > 0) {
+        const startPosition = originPosition || coords[0];
+        const endPosition = destinationPosition || coords[coords.length - 1];
         // Start Marker (A)
         const startMarker = new google.maps.Marker({
-          position: coords[0],
+          position: startPosition,
           map: map,
           label: { text: "A", color: "#ffffff", fontWeight: "bold" },
           icon: {
@@ -146,7 +153,7 @@ const RouteRenderer = {
 
         // End Marker (B)
         const endMarker = new google.maps.Marker({
-          position: coords[coords.length - 1],
+          position: endPosition,
           map: map,
           label: { text: "B", color: "#ffffff", fontWeight: "bold" },
           icon: {

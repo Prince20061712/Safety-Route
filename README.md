@@ -124,18 +124,86 @@ make api
 
 ---
 
+## Real Location Search & Routing
+
+SafeRoute features a real-location interaction and routing layer designed for Mumbai/MMR navigation:
+
+1. **Google Places Autocomplete (`GET /places/autocomplete`)**: Real place search predictions debounced in the UI with region and country biasing (`country=in`).
+2. **Google Place Details (`GET /places/details/{place_id}`)**: Resolves Place IDs to normalized latitude/longitude coordinates and formatted addresses.
+3. **Current Location ("Use my current location")**: Requests explicit GPS coordinates via `navigator.geolocation` (`enableHighAccuracy: true`), automatically reverse geocodes the coordinates into a readable street address, places an origin marker, and pans the map.
+4. **Interactive Map Click**: Users can click **[ 📍 Map: Start ]** or **[ 🏁 Map: Dest ]** to drop pins directly on the map, which triggers reverse geocoding to resolve a street address.
+5. **Reverse Geocoding (`GET /geocode/reverse`)**: Converts `(lat, lng)` coordinates into human-readable street addresses for clean UI display.
+6. **Region Validation**: Validates origin and destination coordinates against the active risk region bounding box (`mumbai_mmr`: `18.89 <= lat <= 19.275`, `72.75 <= lng <= 73.05`). Rejects outside locations with HTTP 400 (`LOCATION_OUTSIDE_REGION`).
+7. **Coordinate Normalization**: Translates user-selected places into a canonical `LocationModel` passed directly to `POST /routes`. The underlying ML/H3 risk engine operates independently of Google Places.
+
+### Google Cloud Setup & API Requirements
+
+To enable live Google Maps integration, enable the following APIs in your [Google Cloud Console](https://console.cloud.google.com/):
+
+- **Places API** (for Autocomplete & Place Details)
+- **Geocoding API** (for Reverse Geocoding)
+- **Directions API** (for road routing alternatives and polyline geometry)
+- **Maps JavaScript API** (for interactive vector map rendering and markers)
+
+#### API Key Security & Restrictions
+
+- **Client-Side / Browser Key**: If embedding Maps JavaScript on the client, restrict the API key by **HTTP Referrers** (e.g., `http://localhost:5500/*`, `https://yourdomain.com/*`).
+- **Server-Side API Key**: Keep `GOOGLE_MAPS_API_KEY` in `.env` (never commit to git). Restrict this key in Google Cloud Console by **API Restrictions** to only allow Places API, Geocoding API, and Directions API.
+- **Fail-Safe Operation**: If no Google API key is configured or quotas are exceeded, SafeRoute automatically degrades gracefully with internal Mumbai curated landmarks, Photon geocoding, and OSRM routing.
+
+### Example API Usage (curl)
+
+**Places Autocomplete:**
+```bash
+curl -s "http://localhost:8001/places/autocomplete?input=bandra"
+```
+
+**Place Details:**
+```bash
+curl -s "http://localhost:8001/places/details/ChIJ123456789"
+```
+
+**Reverse Geocode:**
+```bash
+curl -s "http://localhost:8001/geocode/reverse?lat=19.0607&lng=72.8656"
+```
+
+**Evaluate Routes (with normalized location objects):**
+```bash
+curl -s -X POST "http://localhost:8001/routes" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "origin": {
+      "name": "Bandra Kurla Complex",
+      "lat": 19.0607,
+      "lng": 72.8656
+    },
+    "destination": {
+      "name": "Powai Lake",
+      "lat": 19.1176,
+      "lng": 72.9060
+    }
+  }'
+```
+
+---
+
 ## API Endpoints
 
 - **`GET /health`**: Health status, active region, model version, and loaded lookup table row count.
-- **`GET /risk/metadata`**: Active dataset sources, training timestamp, grid resolution, and model limitations.
+- **`GET /places/autocomplete`**: Google Places autocomplete search predictions with in-memory TTL caching.
+- **`GET /places/details/{place_id}`**: Resolves place IDs to coordinates and formatted addresses.
+- **`GET /geocode/reverse`**: Reverse geocodes coordinates to street addresses.
+- **`GET /places/search`**: Curated Mumbai landmarks and Photon geocoding search.
 - **`POST /routes`**: Evaluates driving routes between origin and destination, returning risk scores, ETA, recommendation badges, per-point risk series, and `data_coverage`.
+- **`GET /risk/metadata`**: Active dataset sources, training timestamp, grid resolution, and model limitations.
 - **`GET /risk/cell/{h3_index}`**: Returns cell-level risk score, risk category, and top SHAP feature attributions.
 
 ---
 
 ## Running Tests
 
-Execute the complete test suite (35 automated tests covering Mumbai adapters, region configs, unknown-cell handling, routing, and API endpoints):
+Execute the complete test suite (59 automated tests covering location models, Places autocomplete, Place details, reverse geocoding, region validation, Mumbai adapters, region configs, unknown-cell handling, routing, and API endpoints):
 ```bash
 make test
 # Or: pytest tests/ -v
