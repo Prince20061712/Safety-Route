@@ -175,8 +175,13 @@ def _search_photon(query: str) -> List[Dict[str, Any]]:
             data = json.loads(resp.read().decode("utf-8"))
             for feat in data.get("features", []):
                 coords = feat.get("geometry", {}).get("coordinates", [])
-                if len(coords) < 2:
+                lat = float(coords[1])
+                lng = float(coords[0])
+
+                # Strictly discard any results outside Greater Mumbai / MMR bounds
+                if not (18.70 <= lat <= 19.65 and 72.65 <= lng <= 73.35):
                     continue
+
                 props = feat.get("properties", {})
                 name = props.get("name") or props.get("street") or query.title()
 
@@ -190,8 +195,8 @@ def _search_photon(query: str) -> List[Dict[str, Any]]:
                 results.append({
                     "name": name,
                     "address": address,
-                    "lat": float(coords[1]),
-                    "lng": float(coords[0]),
+                    "lat": lat,
+                    "lng": lng,
                     "source": "photon",
                 })
     except Exception as exc:
@@ -211,6 +216,10 @@ async def search_places(
 ) -> List[PlaceItem]:
     clean_q = _clean_query(q)
     lower_q = clean_q.lower()
+    # Remove trailing abbreviations like ', va', ', mh', ', mum'
+    clean_base = re.sub(r",\s*[a-z]{1,4}$", "", lower_q).strip()
+    tokens = [t for t in re.findall(r"[a-z0-9]+", clean_base or lower_q) if len(t) >= 3]
+
     items: List[Dict[str, Any]] = []
     seen_coords = set()
 
@@ -220,9 +229,18 @@ async def search_places(
             seen_coords.add(coord_key)
             items.append(candidate)
 
-    # 1. Match local curated landmark directory first
+    # 1. Match local curated landmark directory with substring and token matching
     for landmark in MUMBAI_LANDMARKS:
-        if lower_q in landmark["name"].lower() or lower_q in landmark["address"].lower():
+        lm_text = f"{landmark['name']} {landmark['address']}".lower()
+        # Direct substring match
+        matched = lower_q in lm_text or (clean_base and clean_base in lm_text)
+        # Token overlap match (e.g. 'universal college engineering' matches 'Universal College of Engineering')
+        if not matched and tokens:
+            overlap = sum(1 for t in tokens if t in lm_text)
+            if overlap >= max(1, len(tokens) - 1):
+                matched = True
+
+        if matched:
             _add_item({
                 "name": landmark["name"],
                 "address": landmark["address"],
@@ -233,8 +251,8 @@ async def search_places(
             if len(items) >= 5:
                 break
 
-    # 2. Query Photon API
-    photon_res = _search_photon(clean_q)
+    # 2. Query Photon API (only if needed or for additional suggestions)
+    photon_res = _search_photon(clean_base or clean_q)
     for res in photon_res:
         _add_item(res)
         if len(items) >= 8:

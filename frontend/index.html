@@ -272,16 +272,25 @@
 
 
 
-        <!-- Route Presets -->
+        <!-- Route Presets: 4 Calibrated Mumbai Corridors -->
+        <div class="presets-section-label">Demo Corridors (Mumbai MMR):</div>
         <div class="presets-container">
-          <button type="button" class="preset-chip" title="Bandra West → Juhu Beach"
-            onclick="setPresetAddress('Bandra West, Mumbai','Juhu Beach, Mumbai')">Bandra → Juhu</button>
-          <button type="button" class="preset-chip" title="CST → Dadar Station"
-            onclick="setPresetAddress('CST Station, Mumbai','Dadar Station, Mumbai')">CST → Dadar</button>
-          <button type="button" class="preset-chip" title="Andheri → Borivali Station"
-            onclick="setPresetAddress('Andheri Station, Mumbai','Borivali Station, Mumbai')">Andheri → Borivali</button>
-          <button type="button" class="preset-chip" title="Gateway of India → Worli Sea Link"
-            onclick="setPresetAddress('Gateway of India, Mumbai','Worli Sea Link, Mumbai')">Gateway → Worli</button>
+          <button type="button" class="preset-chip" title="Coastal Arterial vs SV Road"
+            onclick="setPreset('Bandra West, Mumbai', 19.0596, 72.8295, 'Juhu Beach, Mumbai', 19.0988, 72.8264)">
+            <span class="chip-dot" style="background:#10b981;"></span> Bandra → Juhu
+          </button>
+          <button type="button" class="preset-chip" title="SCLR vs JVLR Tech Corridor"
+            onclick="setPreset('BKC, Mumbai', 19.0657, 72.8685, 'Powai Hiranandani, Mumbai', 19.1176, 72.9060)">
+            <span class="chip-dot" style="background:#3b82f6;"></span> BKC → Powai
+          </button>
+          <button type="button" class="preset-chip" title="Eastern Corridor vs Central Spine"
+            onclick="setPreset('CST Station, Mumbai', 18.9402, 72.8356, 'Dadar TT Circle, Mumbai', 19.0178, 72.8478)">
+            <span class="chip-dot" style="background:#f59e0b;"></span> CST → Dadar
+          </button>
+          <button type="button" class="preset-chip" title="Western Express Highway vs Link Road"
+            onclick="setPreset('Andheri West, Mumbai', 19.1197, 72.8464, 'Borivali West, Mumbai', 19.2307, 72.8567)">
+            <span class="chip-dot" style="background:#8b5cf6;"></span> Andheri → Borivali
+          </button>
         </div>
 
         <!-- Analyze button -->
@@ -340,6 +349,6 @@
   <script src="js/map.js?v=4.6"></script>
 
   <!-- Google Maps SDK -->
-  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpgvr7co82pYYNVAKVdSshrcLKYcn9syI&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDMrifdmiDjGUTGxNHaTXMrfAhuOOINpMw&libraries=places,geometry&callback=initGoogleMap&loading=async" async defer></script>
 </body>
 </html>

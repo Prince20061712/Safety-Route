@@ -535,21 +535,32 @@ async function geocodeAddress(inputStr, inputEl = null) {
     console.warn("Places search error:", placeErr);
   }
 
+  const isWithinMumbaiBounds = (lat, lng) => (
+    lat >= 18.70 && lat <= 19.65 && lng >= 72.60 && lng <= 73.35
+  );
+
   // 4. Direct Photon API query with Mumbai spatial bias
   try {
-    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanStr)}&lat=19.0760&lon=72.8777&limit=3`;
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanStr)}&lat=19.0760&lon=72.8777&limit=6`;
     const resp = await window.ApiClient.fetchWithTimeout(photonUrl, {}, 5000);
     if (resp.ok) {
       const data = await resp.json();
       if (data.features && data.features.length > 0) {
-        const coords = data.features[0].geometry.coordinates;
-        console.info(`Resolved "${cleanStr}" via Photon:`, data.features[0].properties);
-        const res = { lat: coords[1], lng: coords[0] };
-        if (inputEl) {
-          inputEl.dataset.lat = res.lat;
-          inputEl.dataset.lng = res.lng;
+        // Enforce that resolved feature must fall inside Greater Mumbai / MMR bounds
+        const validFeature = data.features.find((f) => {
+          const coords = f.geometry && f.geometry.coordinates;
+          return coords && coords.length >= 2 && isWithinMumbaiBounds(coords[1], coords[0]);
+        });
+        if (validFeature) {
+          const coords = validFeature.geometry.coordinates;
+          console.info(`Resolved "${cleanStr}" via Photon within Mumbai MMR:`, validFeature.properties);
+          const res = { lat: coords[1], lng: coords[0] };
+          if (inputEl) {
+            inputEl.dataset.lat = res.lat;
+            inputEl.dataset.lng = res.lng;
+          }
+          return res;
         }
-        return res;
       }
     }
   } catch (photonErr) {
@@ -561,10 +572,14 @@ async function geocodeAddress(inputStr, inputEl = null) {
     try {
       const geocoder = new google.maps.Geocoder();
       const result = await new Promise((resolve, reject) => {
-        geocoder.geocode({ address: cleanStr }, (results, status) => {
+        geocoder.geocode({ address: cleanStr, componentRestrictions: { country: "IN" } }, (results, status) => {
           if (status === "OK" && results && results[0]) {
             const loc = results[0].geometry.location;
-            resolve({ lat: loc.lat(), lng: loc.lng() });
+            if (isWithinMumbaiBounds(loc.lat(), loc.lng())) {
+              resolve({ lat: loc.lat(), lng: loc.lng() });
+            } else {
+              resolve(null);
+            }
           } else {
             reject(new Error(status));
           }
@@ -576,7 +591,7 @@ async function geocodeAddress(inputStr, inputEl = null) {
     }
   }
 
-  // 6. Nominatim with token relaxation
+  // 6. Nominatim with token relaxation and strict Mumbai viewbox
   const candidateQueries = [
     cleanStr,
     `${cleanStr}, Mumbai`,
@@ -587,17 +602,21 @@ async function geocodeAddress(inputStr, inputEl = null) {
   for (const q of candidateQueries) {
     if (!q || q.length < 3) continue;
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&viewbox=72.70,19.35,73.15,18.85&q=${encodeURIComponent(q)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&bounded=1&viewbox=72.70,19.45,73.15,18.85&q=${encodeURIComponent(q)}`;
       const resp = await window.ApiClient.fetchWithTimeout(url, { headers: { "Accept-Language": "en" } }, 5000);
       if (resp.ok) {
         const data = await resp.json();
         if (data && data.length > 0) {
-          const res = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-          if (inputEl) {
-            inputEl.dataset.lat = res.lat;
-            inputEl.dataset.lng = res.lng;
+          const cLat = parseFloat(data[0].lat);
+          const cLng = parseFloat(data[0].lon);
+          if (isWithinMumbaiBounds(cLat, cLng)) {
+            const res = { lat: cLat, lng: cLng };
+            if (inputEl) {
+              inputEl.dataset.lat = res.lat;
+              inputEl.dataset.lng = res.lng;
+            }
+            return res;
           }
-          return res;
         }
       }
     } catch (nomErr) {
@@ -899,7 +918,14 @@ async function runSearch() {
     }
 
     const banner = document.getElementById("config-banner");
-    if (err.message && (err.message.includes("LOCATION_OUTSIDE_REGION") || err.message.includes("outside the active"))) {
+    const errMsg = (err && err.message) ? err.message : "";
+    const isOutsideRegion = (
+      errMsg.includes("LOCATION_OUTSIDE_REGION") || 
+      errMsg.includes("outside") ||
+      errMsg.includes("coverage")
+    );
+
+    if (isOutsideRegion) {
       if (banner) {
         banner.style.display = "flex";
         banner.querySelector("div").innerHTML = `<b>Region Limit:</b> Selected location is outside the active SafeRoute risk region (Mumbai MMR).`;
@@ -912,6 +938,17 @@ async function runSearch() {
 
     origin = origin || (await geocodeAddress(originStr, originEl)) || DEFAULT_CENTER;
     destination = destination || (await geocodeAddress(destStr, destEl)) || DEFAULT_DESTINATION;
+
+    // Reject fallback if distance is unreasonable for Mumbai (> 75 km)
+    const approxDist = distanceBetweenCoordinates(origin, destination);
+    if (approxDist > 75000) {
+      if (banner) {
+        banner.style.display = "flex";
+        banner.querySelector("div").innerHTML = `<b>Route Notice:</b> Destination is outside Mumbai Metropolitan Region.`;
+      }
+      alert("Selected destination is outside Mumbai Metropolitan Region. Please choose a location within Mumbai.");
+      return;
+    }
 
     const demoRoutes = getSyntheticDemoRoutes(origin, destination, currentTravelMode);
     currentRoutes = demoRoutes;
@@ -1046,17 +1083,56 @@ function useCurrentLocation() {
 }
 
 /**
- * Apply preset location coordinate pairs.
+ * Apply preset location coordinate pairs and calibrated demo corridors.
  */
-function setPreset(originLat, originLng, destLat, destLng) {
+function setPreset(originName, originLat, originLng, destName, destLat, destLng) {
+  // If invoked with legacy 4 numeric arguments: setPreset(lat1, lng1, lat2, lng2)
+  if (typeof originName === "number") {
+    const lat1 = originName, lng1 = originLat, lat2 = originLng, lng2 = destName;
+    originName = `${lat1.toFixed(4)}, ${lng1.toFixed(4)}`;
+    originLat = lat1; originLng = lng1;
+    destName = `${lat2.toFixed(4)}, ${lng2.toFixed(4)}`;
+    destLat = lat2; destLng = lng2;
+  }
+
   const originInput = document.getElementById("origin-input");
   const destInput = document.getElementById("dest-input");
-  originInput.value = `${originLat}, ${originLng}`;
-  destInput.value = `${destLat}, ${destLng}`;
+  if (!originInput || !destInput) return;
+
+  originInput.value = originName;
+  destInput.value = destName;
   originInput.dataset.lat = String(originLat);
   originInput.dataset.lng = String(originLng);
   destInput.dataset.lat = String(destLat);
   destInput.dataset.lng = String(destLng);
+
+  originInput.classList.remove("input-invalid");
+  originInput.setCustomValidity("");
+  destInput.classList.remove("input-invalid");
+  destInput.setCustomValidity("");
+
+  locationState.origin = {
+    name: originName.split(",")[0] || originName,
+    formattedAddress: originName,
+    lat: Number(originLat),
+    lng: Number(originLng),
+    source: "preset",
+  };
+  locationState.destination = {
+    name: destName.split(",")[0] || destName,
+    formattedAddress: destName,
+    lat: Number(destLat),
+    lng: Number(destLng),
+    source: "preset",
+  };
+
+  updatePreviewMarkers();
+
+  if (googleMap) {
+    googleMap.panTo({ lat: Number(originLat), lng: Number(originLng) });
+    googleMap.setZoom(12);
+  }
+
   runSearch();
 }
 
@@ -1064,15 +1140,23 @@ function setPreset(originLat, originLng, destLat, destLng) {
  * Apply preset real text addresses or landmark names.
  */
 function setPresetAddress(originAddress, destAddress) {
-  const originInput = document.getElementById("origin-input");
-  const destInput = document.getElementById("dest-input");
-  originInput.value = originAddress;
-  destInput.value = destAddress;
-  delete originInput.dataset.lat;
-  delete originInput.dataset.lng;
-  delete destInput.dataset.lat;
-  delete destInput.dataset.lng;
-  runSearch();
+  const curated = [
+    { name: "Bandra West, Mumbai", lat: 19.0596, lng: 72.8295 },
+    { name: "Juhu Beach, Mumbai", lat: 19.0988, lng: 72.8264 },
+    { name: "BKC, Mumbai", lat: 19.0657, lng: 72.8685 },
+    { name: "Powai Hiranandani, Mumbai", lat: 19.1176, lng: 72.9060 },
+    { name: "CST Station, Mumbai", lat: 18.9402, lng: 72.8356 },
+    { name: "Dadar TT Circle, Mumbai", lat: 19.0178, lng: 72.8478 },
+    { name: "Andheri West, Mumbai", lat: 19.1197, lng: 72.8464 },
+    { name: "Borivali West, Mumbai", lat: 19.2307, lng: 72.8567 },
+  ];
+  const oMatch = curated.find((c) => originAddress.toLowerCase().includes(c.name.split(",")[0].toLowerCase()));
+  const dMatch = curated.find((c) => destAddress.toLowerCase().includes(c.name.split(",")[0].toLowerCase()));
+  if (oMatch && dMatch) {
+    setPreset(originAddress, oMatch.lat, oMatch.lng, destAddress, dMatch.lat, dMatch.lng);
+  } else {
+    setPreset(originAddress, 19.0596, 72.8295, destAddress, 19.0988, 72.8264);
+  }
 }
 
 function encodePolyline(points) {

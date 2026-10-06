@@ -83,9 +83,14 @@ const ApiClient = {
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        const detailMsg = typeof errorData.detail === "object" 
-          ? (errorData.detail.message || JSON.stringify(errorData.detail)) 
-          : (errorData.detail || `Route calculation failed with HTTP ${response.status}`);
+        let detailMsg = "";
+        if (typeof errorData.detail === "object" && errorData.detail !== null) {
+          const errCode = errorData.detail.error || "";
+          const errMsg = errorData.detail.message || JSON.stringify(errorData.detail);
+          detailMsg = errCode ? `${errCode}: ${errMsg}` : errMsg;
+        } else {
+          detailMsg = errorData.detail || `Route calculation failed with HTTP ${response.status}`;
+        }
         throw new Error(detailMsg);
       }
 
