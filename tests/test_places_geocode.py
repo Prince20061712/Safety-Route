@@ -321,3 +321,32 @@ def test_routes_endpoint_with_normalized_location_objects() -> None:
         assert len(data["routes"]) == 1
         assert data["routes"][0]["data_coverage"] == 0.94
         assert data["routes"][0]["risk_score"] == 0.28
+
+
+def test_places_search_curated_landmarks() -> None:
+    """Verify /places/search returns high-relevance curated landmarks."""
+    response = client.get("/places/search?q=VJTI")
+    assert response.status_code == 200
+    items = response.json()
+    assert len(items) >= 1
+    assert "VJTI" in items[0]["name"]
+    assert items[0]["source"] == "curated"
+    assert 18.70 <= items[0]["lat"] <= 19.65
+    assert 72.65 <= items[0]["lng"] <= 73.35
+
+
+def test_places_search_short_query_returns_422() -> None:
+    """Verify query shorter than 2 characters is rejected with 422."""
+    response = client.get("/places/search?q=a")
+    assert response.status_code == 422
+
+
+def test_places_search_tokens_matching() -> None:
+    """Verify multi-token query matches educational landmarks."""
+    response = client.get("/places/search?q=Universal+College+Vasai")
+    assert response.status_code == 200
+    items = response.json()
+    assert len(items) >= 1
+    match_names = [it["name"] for it in items]
+    assert any("Universal College of Engineering" in n for n in match_names)
+

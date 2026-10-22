@@ -67,7 +67,14 @@ MUMBAI_LANDMARKS = [
     {"name": "Mindspace Malad", "address": "Link Road, Malad West, Mumbai", "lat": 19.1780, "lng": 72.8360},
     {"name": "Nesco Exhibition Centre", "address": "Western Express Highway, Goregaon East, Mumbai", "lat": 19.1534, "lng": 72.8540},
     {"name": "Oberoi Mall", "address": "Western Express Highway, Goregaon East, Mumbai", "lat": 19.1740, "lng": 72.8604},
+    {"name": "VJTI (Veermata Jijabai Technological Institute)", "address": "H R Mahajani Rd, Matunga, Mumbai", "lat": 19.0222, "lng": 72.8561},
+    {"name": "Sardar Patel Institute of Technology (SPIT)", "address": "Munshi Nagar, Andheri West, Mumbai", "lat": 19.1232, "lng": 72.8361},
+    {"name": "K J Somaiya College of Engineering", "address": "Vidyavihar East, Mumbai", "lat": 19.0734, "lng": 72.8998},
+    {"name": "NMIMS Deemed-to-be-University", "address": "V L Mehta Road, Vile Parle West, Mumbai", "lat": 19.1032, "lng": 72.8368},
+    {"name": "Thane Civil Hospital", "address": "Tembi Naka, Thane West, Thane", "lat": 19.1983, "lng": 72.9781},
+    {"name": "Navi Mumbai International Airport (NMIA)", "address": "Ulwe / Panvel, Navi Mumbai", "lat": 18.9894, "lng": 73.0722},
 ]
+
 
 
 class PlaceItem(BaseModel):
@@ -229,33 +236,56 @@ async def search_places(
             seen_coords.add(coord_key)
             items.append(candidate)
 
-    # 1. Match local curated landmark directory with substring and token matching
-    for landmark in MUMBAI_LANDMARKS:
-        lm_text = f"{landmark['name']} {landmark['address']}".lower()
-        # Direct substring match
-        matched = lower_q in lm_text or (clean_base and clean_base in lm_text)
-        # Token overlap match (e.g. 'universal college engineering' matches 'Universal College of Engineering')
-        if not matched and tokens:
-            overlap = sum(1 for t in tokens if t in lm_text)
-            if overlap >= max(1, len(tokens) - 1):
-                matched = True
+    scored_curated: List[Tuple[float, Dict[str, Any]]] = []
 
-        if matched:
-            _add_item({
+    # 1. Match local curated landmark directory with substring and token scoring
+    for landmark in MUMBAI_LANDMARKS:
+        lm_name = landmark["name"].lower()
+        lm_addr = landmark["address"].lower()
+        lm_text = f"{lm_name} {lm_addr}"
+
+        score = 0.0
+        # Exact or prefix match on name
+        if clean_base == lm_name or lower_q == lm_name:
+            score = 100.0
+        elif lm_name.startswith(clean_base) or lm_name.startswith(lower_q):
+            score = 80.0
+        elif clean_base in lm_name or lower_q in lm_name:
+            score = 60.0
+        elif tokens:
+            name_overlap = sum(1 for t in tokens if t in lm_name)
+            if name_overlap >= max(1, len(tokens) - 1):
+                score = 40.0 + (name_overlap * 5.0)
+            elif clean_base in lm_addr or lower_q in lm_addr:
+                score = 25.0
+            else:
+                addr_overlap = sum(1 for t in tokens if t in lm_text)
+                if addr_overlap >= max(1, len(tokens) - 1):
+                    score = 15.0 + (addr_overlap * 2.0)
+        elif clean_base in lm_addr or lower_q in lm_addr:
+            score = 20.0
+
+        if score > 0.0:
+            scored_curated.append((score, {
                 "name": landmark["name"],
                 "address": landmark["address"],
                 "lat": landmark["lat"],
                 "lng": landmark["lng"],
                 "source": "curated",
-            })
-            if len(items) >= 5:
-                break
+            }))
+
+    # Sort curated matches descending by relevance score
+    scored_curated.sort(key=lambda x: x[0], reverse=True)
+    for _, candidate in scored_curated[:6]:
+        _add_item(candidate)
 
     # 2. Query Photon API (only if needed or for additional suggestions)
-    photon_res = _search_photon(clean_base or clean_q)
-    for res in photon_res:
-        _add_item(res)
-        if len(items) >= 8:
-            break
+    if len(items) < 8:
+        photon_res = _search_photon(clean_base or clean_q)
+        for res in photon_res:
+            _add_item(res)
+            if len(items) >= 8:
+                break
 
     return [PlaceItem(**it) for it in items[:8]]
+
