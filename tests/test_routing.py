@@ -228,3 +228,64 @@ def test_get_routes_keeps_transit_on_dedicated_router() -> None:
     transit.assert_called_once()
     assert result[0]["travel_mode"] == "transit"
     assert result[0]["duration_sec"] == 1800
+
+
+def test_aggregate_route_risk_normalizes_unscaled_custom_weights() -> None:
+    """Ensure custom weights that do not sum to 1.0 are properly normalized."""
+    points: List[Tuple[float, float]] = [
+        (19.05, 72.84),
+        (19.06, 72.85),
+    ]
+    mock_lookup = {"cell_x": 0.40}
+    # Unscaled weights: sum = 10.0
+    unscaled_weights = {"weight_mean": 5.0, "weight_peak": 3.0, "weight_fraction": 2.0}
+
+    with patch("src.routing.risk_aggregator.point_to_h3", return_value="cell_x"):
+        res_unscaled = aggregate_route_risk(points=points, lookup=mock_lookup, weights=unscaled_weights)
+        res_normalized = aggregate_route_risk(
+            points=points,
+            lookup=mock_lookup,
+            weights={"weight_mean": 0.5, "weight_peak": 0.3, "weight_fraction": 0.2},
+        )
+
+    assert res_unscaled["risk_score"] == res_normalized["risk_score"]
+    assert 0.0 <= res_unscaled["risk_score"] <= 1.0
+
+
+def test_route_request_weights_validation() -> None:
+    """Verify RouteRequest schema validates weight bounds and keys."""
+    from api.schemas.request_models import RouteRequest
+    from pydantic import ValidationError
+
+    valid_payload = {
+        "origin": {"lat": 19.05, "lng": 72.84},
+        "destination": {"lat": 19.10, "lng": 72.83},
+        "weights": {"weight_mean": 0.6, "weight_peak": 0.4},
+    }
+    req = RouteRequest(**valid_payload)
+    assert req.weights["weight_mean"] == 0.6
+
+    # Negative weight should fail
+    with pytest.raises(ValidationError):
+        RouteRequest(
+            origin={"lat": 19.05, "lng": 72.84},
+            destination={"lat": 19.10, "lng": 72.83},
+            weights={"weight_mean": -0.5, "weight_peak": 0.3},
+        )
+
+    # All-zero weights should fail
+    with pytest.raises(ValidationError):
+        RouteRequest(
+            origin={"lat": 19.05, "lng": 72.84},
+            destination={"lat": 19.10, "lng": 72.83},
+            weights={"weight_mean": 0.0, "weight_peak": 0.0, "weight_fraction": 0.0},
+        )
+
+    # Unknown weight keys should fail
+    with pytest.raises(ValidationError):
+        RouteRequest(
+            origin={"lat": 19.05, "lng": 72.84},
+            destination={"lat": 19.10, "lng": 72.83},
+            weights={"invalid_weight": 0.5},
+        )
+

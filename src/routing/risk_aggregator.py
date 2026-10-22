@@ -156,21 +156,32 @@ def aggregate_route_risk(
     # Extract weights and thresholds from config or defaults
     agg_cfg = config.get("risk_aggregation", {})
     w_mean = (
-        weights.get("weight_mean")
+        float(weights.get("weight_mean"))
         if weights and "weight_mean" in weights
-        else agg_cfg.get("weight_mean", 0.5)
+        else float(agg_cfg.get("weight_mean", 0.5))
     )
     w_peak = (
-        weights.get("weight_peak")
+        float(weights.get("weight_peak"))
         if weights and "weight_peak" in weights
-        else agg_cfg.get("weight_peak", 0.3)
+        else float(agg_cfg.get("weight_peak", 0.3))
     )
     w_frac = (
-        weights.get("weight_fraction")
+        float(weights.get("weight_fraction"))
         if weights and "weight_fraction" in weights
-        else agg_cfg.get("weight_fraction", 0.2)
+        else float(agg_cfg.get("weight_fraction", 0.2))
     )
+
+    # Normalize weights so they sum to 1.0 (preventing distortion or inflation)
+    w_total = w_mean + w_peak + w_frac
+    if w_total > 0:
+        w_mean /= w_total
+        w_peak /= w_total
+        w_frac /= w_total
+    else:
+        w_mean, w_peak, w_frac = 0.5, 0.3, 0.2
+
     high_threshold = agg_cfg.get("high_risk_threshold", 0.7)
+
 
     # 1. Map each point to H3 cell and retrieve risk score
     per_point_risk: List[Optional[float]] = []

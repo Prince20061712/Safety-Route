@@ -40,6 +40,24 @@ class RouteRequest(BaseModel):
         description="If True, strictly enforce that origin and destination must reside inside the active risk region.",
     )
 
+    @field_validator("weights")
+    @classmethod
+    def validate_weights(cls, v: Optional[Dict[str, float]]) -> Optional[Dict[str, float]]:
+        if v is None:
+            return v
+        allowed_keys = {"weight_mean", "weight_peak", "weight_fraction"}
+        unknown_keys = set(v.keys()) - allowed_keys
+        if unknown_keys:
+            raise ValueError(f"Unrecognized weight keys: {unknown_keys}. Allowed keys: {allowed_keys}")
+        for key, val in v.items():
+            if not math.isfinite(val):
+                raise ValueError(f"Weight '{key}' must be a finite number.")
+            if val < 0.0:
+                raise ValueError(f"Weight '{key}' must be non-negative (received {val}).")
+        if sum(v.values()) <= 0.0:
+            raise ValueError("At least one weight must be strictly positive.")
+        return v
+
     @field_validator("origin", "destination")
     @classmethod
     def validate_finite_coords(cls, v: Union[LocationModel, Coordinate]) -> Union[LocationModel, Coordinate]:
@@ -50,3 +68,4 @@ class RouteRequest(BaseModel):
         if v.lng < -180.0 or v.lng > 180.0:
             raise ValueError("Longitude must be between -180.0 and 180.0 degrees.")
         return v
+
