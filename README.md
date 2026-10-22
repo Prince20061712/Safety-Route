@@ -12,7 +12,7 @@ The primary operational deployment target is **Mumbai / Mumbai Metropolitan Regi
 2. **H3 Spatial Cell Discretization**: Route polylines are mapped to Uber H3 hexagonal cells (Resolution 8, ~0.7 km² area) for granular localized risk estimation.
 3. **Road Infrastructure Feature Integration**: Incorporates OpenStreetMap road attributes extracted via OSMnx (*road length, junction density, traffic signals, arterial/highway ratios*).
 4. **Poisson Regression Modeling**: XGBoost trained with a count Poisson objective and evaluated using Spatial Block Cross-Validation to prevent spatial autocorrelation leakage.
-5. **Transparent Unknown-Cell Handling**: Does **not** invent low risk scores for areas without data. Routes through sparse regions explicitly return `null` risk, `unknown` risk level, and display a calculated `data_coverage` ratio....
+5. **Transparent Unknown-Cell Handling**: Does **not** invent low risk scores for areas without data. Routes through sparse regions explicitly return `null` risk, `unknown` risk level, and display a calculated `data_coverage` ratio.
 6. **Multi-Region Architecture**: Seamlessly switch between regional profiles via the `RISK_REGION` environment variable (`mumbai_mmr` or `development_us`).
 7. **Frontend Tradeoff Matrix**: Interactive Google Maps visualization displaying risk-colored polyline segments, start/end markers, InfoWindows with SHAP-based risk factor explanations, and ETA-vs-Safety route cards.
 
@@ -21,7 +21,7 @@ The primary operational deployment target is **Mumbai / Mumbai Metropolitan Regi
 ## Architecture
 
 ```text
-Google Maps Directions API
+Google Maps Directions API / OSRM
           ↓
 Route Polyline Geometry (Haversine Resampling ~100m)
           ↓
@@ -93,9 +93,9 @@ This builds the MMR H3 grid, extracts OSM road features, joins historical accide
 ### 4. Start API Server
 ```bash
 make api
-# Or: RISK_REGION=mumbai_mmr uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+# Or: RISK_REGION=mumbai_mmr uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload
 ```
-Interactive API docs are available at [http://localhost:8000/docs](http://localhost:8000/docs).
+Interactive API docs are available at [http://localhost:8001/docs](http://localhost:8001/docs).
 
 ### 5. Launch Frontend
 Serve the `frontend/` directory using any static web server:
@@ -104,7 +104,19 @@ python -m http.server 5500 --directory frontend
 ```
 Navigate to [http://localhost:5500](http://localhost:5500).
 
+### 6. Run with Docker
+You can also launch SafeRoute using Docker and Docker Compose:
+```bash
+# Build and run containerized API service
+docker compose up --build
+
+# Or build standalone image:
+docker build -t safety-route:latest .
+docker run -p 8001:8001 --env-file .env safety-route:latest
+```
+
 ---
+
 
 ## Multi-Region Support
 
@@ -203,7 +215,7 @@ curl -s -X POST "http://localhost:8001/routes" \
 
 ## Running Tests
 
-Execute the complete test suite (59 automated tests covering location models, Places autocomplete, Place details, reverse geocoding, region validation, Mumbai adapters, region configs, unknown-cell handling, routing, and API endpoints):
+Execute the complete test suite (64 automated tests covering location models, Places autocomplete, Place details, reverse geocoding, landmark search, region validation, Mumbai adapters, region configs, unknown-cell handling, custom weight normalization, routing, and API endpoints):
 ```bash
 make test
 # Or: pytest tests/ -v
@@ -214,7 +226,8 @@ make test
 ## Important Limitations & Disclaimer
 
 - **Historical Accident Density vs Real-Time Conditions**: SafeRoute estimates risk based on historical incident density and infrastructure characteristics. It does **not** reflect real-time hazards such as monsoonal flash flooding, recent road closures, potholes, or live accidents.
-- **Reporting Disparities**: Traffic collision records in urban India reflect municipal reporting density and prioritize major motor-vehicle collisions on expressways over minor pedestrian or two-wheeler incidents..
-- **Traffic Safety Advisory Only**: SafeRoute is intended as an informational tool to encourage safer driving corridor choices. It is not a guarantee of safety or a personal security application. Drivers should always adhere to official traffic directives and prioritize real-time road conditions...
+- **Reporting Disparities**: Traffic collision records in urban India reflect municipal reporting density and prioritize major motor-vehicle collisions on expressways over minor pedestrian or two-wheeler incidents.
+- **Traffic Safety Advisory Only**: SafeRoute is intended as an informational tool to encourage safer driving corridor choices. It is not a guarantee of safety or a personal security application. Drivers should always adhere to official traffic directives and prioritize real-time road conditions.
+
 
 For in-depth documentation on Mumbai dataset formats, Blackspot identification, and data acquisition, refer to [docs/mumbai_data_guide.md](docs/mumbai_data_guide.md).

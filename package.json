@@ -7,7 +7,9 @@
     "api": ".venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload",
     "frontend": "python3 -m http.server 5500 --directory frontend",
     "start": "bash -c 'trap \"kill 0\" EXIT; (.venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload & python3 -m http.server 5500 --directory frontend & wait)'",
-    "test": ".venv/bin/pytest tests/ -v"
+    "test": ".venv/bin/pytest tests/ -v",
+    "docker:build": "docker build -t safety-route:latest .",
+    "docker:up": "docker compose up"
   },
   "keywords": [
     "safety-route",
