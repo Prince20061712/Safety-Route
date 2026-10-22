@@ -3,9 +3,12 @@ version: "3.8"
 services:
   api:
     build: .
-    container_name: smart_route_risk_advisor_api
+    container_name: safety-route-api
     ports:
-      - "8000:8000"
+      - "8001:8001"
+    environment:
+      - RISK_REGION=mumbai_mmr
+      - PYTHONUNBUFFERED=1
     env_file:
       - .env
     volumes:
@@ -13,4 +16,10 @@ services:
       - ./models_store:/app/models_store
       - ./configs:/app/configs
       - ./reports:/app/reports
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
     restart: unless-stopped
+
