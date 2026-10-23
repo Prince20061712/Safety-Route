@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, Literal, Optional, Union
+from typing import Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field, field_validator
 
 from api.schemas.location_models import Coordinate, LocationModel
@@ -68,4 +68,16 @@ class RouteRequest(BaseModel):
         if v.lng < -180.0 or v.lng > 180.0:
             raise ValueError("Longitude must be between -180.0 and 180.0 degrees.")
         return v
+
+
+class BatchCellRiskRequest(BaseModel):
+    """Payload schema for querying historical safety risk for multiple H3 cells."""
+
+    h3_ids: List[str] = Field(
+        ...,
+        min_length=1,
+        max_length=500,
+        description="List of H3 hexagonal spatial cell indices (max 500 cells).",
+    )
+
 

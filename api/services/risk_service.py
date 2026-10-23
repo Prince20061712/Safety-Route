@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
+
 
 import pandas as pd
 
@@ -111,3 +112,15 @@ class RiskService:
     def get_lookup_count(self) -> int:
         """Return the number of spatial cells loaded in memory."""
         return len(self.lookup) if self.lookup is not None else 0
+
+    def get_cells_risk(self, h3_ids: List[str]) -> List[Dict[str, Any]]:
+        """Retrieve risk assessments for multiple H3 cells in a single batch operation.
+
+        Args:
+            h3_ids: Sequence of H3 hexagonal cell indices.
+
+        Returns:
+            List of cell risk dictionaries.
+        """
+        return [self.get_cell_risk(h3_id) for h3_id in h3_ids]
+

@@ -63,6 +63,15 @@ class CellRiskResponse(BaseModel):
     )
 
 
+class BatchCellRiskResponse(BaseModel):
+    """Batch response payload containing risk assessments for multiple H3 cells."""
+
+    cells: List[CellRiskResponse] = Field(..., description="List of individual cell risk responses.")
+    total_requested: int = Field(..., description="Total number of cell IDs requested.")
+    known_cells_count: int = Field(..., description="Number of cells with historical risk data.")
+
+
+
 class RiskMetadataResponse(BaseModel):
     """Data source transparency and model metadata response."""
 

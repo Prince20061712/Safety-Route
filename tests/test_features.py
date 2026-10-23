@@ -57,3 +57,13 @@ def test_assign_h3(sample_raw_df: pd.DataFrame) -> None:
         assert len(df_h3["h3_index"]) == len(sample_raw_df)
     except ImportError:
         pytest.skip("h3 module not installed in current environment.")
+
+
+def test_is_valid_h3() -> None:
+    """Verify is_valid_h3 recognizes valid H3 indices and rejects invalid ones."""
+    from src.utils.geo_utils import is_valid_h3
+    assert is_valid_h3("8828308281fffff") is True
+    assert is_valid_h3("invalid_string") is False
+    assert is_valid_h3("") is False
+    assert is_valid_h3(None) is False
+

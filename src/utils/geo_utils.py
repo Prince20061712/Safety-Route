@@ -150,3 +150,29 @@ def h3_to_latlng(h3_id: str) -> Tuple[float, float]:
     except ImportError:
         logger.error("h3 package is not installed. Please install h3.")
         raise
+
+
+def is_valid_h3(h3_id: str) -> bool:
+    """Validate whether an identifier string is a valid H3 cell index.
+
+    Args:
+        h3_id: H3 cell identifier string.
+
+    Returns:
+        True if valid H3 index, False otherwise.
+    """
+    if not isinstance(h3_id, str) or len(h3_id.strip()) == 0:
+        return False
+    clean_id = h3_id.strip()
+    try:
+        import h3
+        if hasattr(h3, "is_valid_cell"):
+            return bool(h3.is_valid_cell(clean_id))
+        elif hasattr(h3, "h3_is_valid"):
+            return bool(h3.h3_is_valid(clean_id))
+    except Exception:
+        pass
+    # Fallback hexadecimal check
+    import re
+    return bool(re.match(r"^[0-9a-fA-F]{15}$", clean_id))
+

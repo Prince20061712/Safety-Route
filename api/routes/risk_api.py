@@ -6,8 +6,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from api.dependencies import get_config
-from api.schemas.response_models import CellRiskResponse, RiskMetadataResponse
+from api.dependencies import get_config, get_risk_service
+from api.schemas.request_models import BatchCellRiskRequest
+from api.schemas.response_models import (
+    BatchCellRiskResponse,
+    CellRiskResponse,
+    RiskMetadataResponse,
+)
+from src.utils.geo_utils import is_valid_h3
 from src.utils.io_utils import get_active_region, read_json
 from src.utils.logger import get_logger
 
@@ -27,12 +33,48 @@ router = APIRouter(prefix="/risk", tags=["Safety Risk Analysis"])
 )
 async def get_cell_risk(h3_id: str, request: Request):
     """Endpoint: /risk/cell/{h3_id} — Look up cell risk and SHAP attribution."""
-    risk_service = getattr(request.app.state, "risk_service", None)
-    if risk_service is None:
-        raise HTTPException(status_code=503, detail="Risk service not initialized.")
+    clean_id = h3_id.strip()
+    if not is_valid_h3(clean_id):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Invalid H3 hexagonal index format: '{clean_id}'",
+        )
 
-    result = risk_service.get_cell_risk(h3_id)
+    risk_service = get_risk_service(request)
+    result = risk_service.get_cell_risk(clean_id)
     return CellRiskResponse(**result)
+
+
+@router.post(
+    "/cells",
+    response_model=BatchCellRiskResponse,
+    summary="Query batch of H3 cells historical risk",
+    description="Retrieve safety risk scores for multiple H3 cells in a single batch request (up to 500 cells).",
+)
+async def get_batch_cells_risk(
+    payload: BatchCellRiskRequest,
+    request: Request,
+) -> BatchCellRiskResponse:
+    """Endpoint: POST /risk/cells — Batch spatial cell risk lookups."""
+    # Validate all requested H3 cell IDs first
+    for cell_id in payload.h3_ids:
+        if not is_valid_h3(cell_id):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid H3 cell index in batch: '{cell_id}'",
+            )
+
+    risk_service = get_risk_service(request)
+    results = risk_service.get_cells_risk(payload.h3_ids)
+    known_count = sum(1 for r in results if r.get("risk_score") is not None)
+
+    return BatchCellRiskResponse(
+        cells=[CellRiskResponse(**r) for r in results],
+        total_requested=len(payload.h3_ids),
+        known_cells_count=known_count,
+    )
+
+
 
 
 @router.get(

@@ -64,3 +64,28 @@ def test_routes_endpoint_valid_request_with_mock() -> None:
         assert "routes" in data
         assert len(data["routes"]) == 1
         assert data["routes"][0]["summary"] == "Mock Highway Route"
+
+
+def test_get_cell_risk_invalid_h3_returns_422() -> None:
+    """Verify GET /risk/cell with malformed H3 identifier returns 422."""
+    response = client.get("/risk/cell/invalid-h3-format")
+    assert response.status_code == 422
+
+
+def test_post_cells_batch_lookup_success() -> None:
+    """Verify POST /risk/cells returns batch cell results."""
+    valid_cells = ["8828308281fffff", "8828308283fffff"]
+    response = client.post("/risk/cells", json={"h3_ids": valid_cells})
+    assert response.status_code == 200
+    data = response.json()
+    assert "cells" in data
+    assert data["total_requested"] == 2
+    assert len(data["cells"]) == 2
+    assert data["cells"][0]["h3_id"] == "8828308281fffff"
+
+
+def test_post_cells_batch_lookup_invalid_h3_returns_422() -> None:
+    """Verify POST /risk/cells with malformed H3 ID in array returns 422."""
+    response = client.post("/risk/cells", json={"h3_ids": ["8828308281fffff", "bad_cell"]})
+    assert response.status_code == 422
+

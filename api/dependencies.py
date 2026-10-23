@@ -39,3 +39,15 @@ def get_scaler(request: Request) -> Optional[Any]:
 def get_features(request: Request) -> Optional[pd.DataFrame]:
     """Provide loaded canonical feature matrix from application state."""
     return getattr(request.app.state, "features", None)
+
+
+def get_risk_service(request: Request) -> Any:
+    """Provide RiskService instance from application state or create fallback."""
+    service = getattr(request.app.state, "risk_service", None)
+    if service is None:
+        from api.services.risk_service import RiskService
+        lookup = get_risk_lookup(request)
+        service = RiskService(risk_lookup_df=lookup)
+        request.app.state.risk_service = service
+    return service
+
