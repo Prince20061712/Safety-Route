@@ -87,10 +87,14 @@ def resample_points(
     Returns:
         Resampled list of (latitude, longitude) coordinate tuples.
     """
+    if spacing_m <= 0.0:
+        raise ValueError(f"spacing_m must be strictly positive (got {spacing_m}).")
+
     if not points or len(points) < 2:
         return points
 
     resampled: List[Tuple[float, float]] = [points[0]]
+
 
     for i in range(len(points) - 1):
         p1 = points[i]

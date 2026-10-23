@@ -80,12 +80,19 @@ def rank_routes(
                 safety_gain = (
                     ((fastest_risk - best_risk) / max(fastest_risk, 1e-4)) * 100.0
                 )
-                r["recommendation_text"] = (
-                    f"Recommended: {r.get('summary', 'Selected Route')} is {diff_min} min slower "
-                    f"than the fastest route, but offers a {safety_gain:.1f}% reduction in accident risk "
-                    f"(Risk: {best_risk:.2f} vs {fastest_risk:.2f})."
-                )
+                if safety_gain > 0.0:
+                    r["recommendation_text"] = (
+                        f"Recommended: {r.get('summary', 'Selected Route')} is {diff_min} min slower "
+                        f"than the fastest route, but offers a {safety_gain:.1f}% reduction in accident risk "
+                        f"(Risk: {best_risk:.2f} vs {fastest_risk:.2f})."
+                    )
+                else:
+                    r["recommendation_text"] = (
+                        f"Recommended: {r.get('summary', 'Selected Route')} provides the optimal composite balance "
+                        f"between travel time and corridor safety (Risk: {best_risk:.2f}, ETA: {round(dur / 60.0, 1)} min)."
+                    )
         else:
+
             r["recommendation_text"] = (
                 f"Alternative option: Risk score {r.get('risk_score', 0):.2f}, "
                 f"ETA {round(dur / 60.0, 1)} min."

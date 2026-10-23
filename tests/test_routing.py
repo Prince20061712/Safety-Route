@@ -289,3 +289,25 @@ def test_route_request_weights_validation() -> None:
             weights={"invalid_weight": 0.5},
         )
 
+
+def test_resample_points_invalid_spacing_raises() -> None:
+    """Ensure non-positive spacing_m raises ValueError."""
+    pts = [(19.05, 72.84), (19.06, 72.85)]
+    with pytest.raises(ValueError, match="spacing_m must be strictly positive"):
+        resample_points(pts, spacing_m=0.0)
+
+    with pytest.raises(ValueError, match="spacing_m must be strictly positive"):
+        resample_points(pts, spacing_m=-10.0)
+
+
+def test_rank_routes_recommendation_balanced_tradeoff() -> None:
+    """Ensure ranking produces proper text when selected route has zero or negative safety gain compared to fastest."""
+    routes = [
+        {"route_index": 0, "summary": "Fast Road", "duration_sec": 600, "risk_score": 0.40},
+        {"route_index": 1, "summary": "Scenic Road", "duration_sec": 620, "risk_score": 0.40},
+    ]
+    ranked = rank_routes(routes)
+    assert len(ranked) == 2
+    assert "Recommended" in ranked[0]["recommendation_text"]
+
+
