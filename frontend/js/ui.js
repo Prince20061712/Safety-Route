@@ -12,8 +12,10 @@ const UI = {
    * @param {Function} onSelect Callback when card is selected.
    */
   renderRouteCards(routes, onSelect) {
+    this.currentRoutes = routes || [];
     const container = document.getElementById("routes-list");
     if (!container) return;
+
 
     if (!routes || routes.length === 0) {
       container.innerHTML = `
@@ -83,6 +85,15 @@ const UI = {
             ${route.reason}
           </div>
         </div>
+
+        <div class="route-card-actions">
+          <button type="button" class="btn-card-action" title="Copy route summary to clipboard" onclick="UI.copyRouteSummary(${route.route_index}, event)">
+            📋 Copy Summary
+          </button>
+          <button type="button" class="btn-card-action" title="Export route geometry as GeoJSON" onclick="UI.exportGeoJSON(${route.route_index}, event)">
+            🗺️ Export GeoJSON
+          </button>
+        </div>
       `;
 
       card.addEventListener("click", () => {
@@ -111,6 +122,90 @@ const UI = {
     elem.style.display = isOpen ? "none" : "block";
     if (btn) btn.classList.toggle("open", !isOpen);
   },
+
+  /**
+   * Copy human-readable route summary and risk metrics to clipboard.
+   */
+  copyRouteSummary(routeIndex, event) {
+    if (event) event.stopPropagation();
+    const route = (this.currentRoutes || []).find((r) => r.route_index === routeIndex);
+    if (!route) return;
+
+    const riskPct = route.risk_score !== null ? `${Math.round(route.risk_score * 100)}/100` : "No data";
+    const text = [
+      `SafeRoute — ${route.summary}`,
+      `ETA: ${Math.round(route.eta_sec / 60)} min | Distance: ${(route.distance_m / 1000).toFixed(1)} km`,
+      `Safety Risk: ${riskPct} (${(route.risk_level || "unknown").toUpperCase()})`,
+      `Data Coverage: ${Math.round((route.data_coverage || 0) * 100)}%`,
+      `Reason: ${route.reason}`,
+      route.recommendation_text ? `Recommendation: ${route.recommendation_text}` : "",
+    ].filter(Boolean).join("\n");
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = event?.currentTarget;
+        if (btn) {
+          const original = btn.textContent;
+          btn.textContent = "✓ Copied!";
+          setTimeout(() => { btn.textContent = original; }, 1500);
+        }
+      }).catch(() => {
+        prompt("Copy Route Summary:", text);
+      });
+    } else {
+      prompt("Copy Route Summary:", text);
+    }
+  },
+
+  /**
+   * Export the route polyline and risk attributes as a standard GeoJSON file.
+   */
+  exportGeoJSON(routeIndex, event) {
+    if (event) event.stopPropagation();
+    const route = (this.currentRoutes || []).find((r) => r.route_index === routeIndex);
+    if (!route || !route.polyline) return;
+
+    const coords = (typeof RouteRenderer !== "undefined" && RouteRenderer._decodePolyline)
+      ? RouteRenderer._decodePolyline(route.polyline)
+      : [];
+    if (!coords || coords.length === 0) return;
+
+    const geojson = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "LineString",
+            coordinates: coords.map((pt) => [pt.lng, pt.lat]),
+          },
+          properties: {
+            summary: route.summary,
+            eta_sec: route.eta_sec,
+            distance_m: route.distance_m,
+            risk_score: route.risk_score,
+            risk_level: route.risk_level,
+            data_coverage: route.data_coverage,
+            data_status: route.data_status,
+            travel_mode: route.travel_mode || "driving",
+            is_recommended: route.is_recommended,
+            reason: route.reason,
+          },
+        },
+      ],
+    };
+
+    const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(route.summary || "route").toLowerCase().replace(/[^a-z0-9]+/g, "_")}.geojson`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },
+
 
   /**
    * Render an interactive SVG scatter plot showing Risk vs. ETA tradeoff.

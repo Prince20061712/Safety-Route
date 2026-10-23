@@ -203,6 +203,8 @@ curl -s -X POST "http://localhost:8001/routes" \
 ## API Endpoints
 
 - **`GET /health`**: Health status, active region, model version, and loaded lookup table row count.
+- **`GET /health/live`**: Fast liveness probe returning HTTP 200 `{"status": "alive"}` for container health monitoring.
+- **`GET /health/ready`**: Readiness probe checking whether model lookup tables and features are ready in memory.
 - **`GET /places/autocomplete`**: Google Places autocomplete search predictions with in-memory TTL caching.
 - **`GET /places/details/{place_id}`**: Resolves place IDs to coordinates and formatted addresses.
 - **`GET /geocode/reverse`**: Reverse geocodes coordinates to street addresses.
@@ -210,16 +212,19 @@ curl -s -X POST "http://localhost:8001/routes" \
 - **`POST /routes`**: Evaluates driving routes between origin and destination, returning risk scores, ETA, recommendation badges, per-point risk series, and `data_coverage`.
 - **`GET /risk/metadata`**: Active dataset sources, training timestamp, grid resolution, and model limitations.
 - **`GET /risk/cell/{h3_index}`**: Returns cell-level risk score, risk category, and top SHAP feature attributions.
+- **`POST /risk/cells`**: Batch endpoint querying historical accident risk for up to 500 H3 hexagonal cells in a single request.
 
 ---
 
 ## Running Tests
 
-Execute the complete test suite (64 automated tests covering location models, Places autocomplete, Place details, reverse geocoding, landmark search, region validation, Mumbai adapters, region configs, unknown-cell handling, custom weight normalization, routing, and API endpoints):
+Execute the complete test suite (76 automated tests covering location models, Places autocomplete, Place details, reverse geocoding, landmark search, region validation, Mumbai adapters, region configs, unknown-cell handling, custom weight normalization, routing, Folium/Plotly visualization, and API endpoints):
+
 ```bash
 make test
 # Or: pytest tests/ -v
 ```
+
 
 ---
 

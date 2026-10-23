@@ -893,7 +893,36 @@ body {
   box-shadow: var(--shadow-recessed);
 }
 
+.route-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.btn-card-action {
+  background: var(--bg-muted);
+  border: 1px solid var(--border-shadow);
+  border-radius: var(--r-sm);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all var(--t-fast) var(--ease-smooth);
+}
+
+.btn-card-action:hover {
+  color: var(--accent);
+  background: var(--bg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
 /* ── 14. Notices ─────────────────────────────────────────────────────────── */
+
 .data-notice {
   font-size: 10px; font-family: var(--font-mono);
   color: var(--text-muted);
