@@ -107,3 +107,13 @@ def test_post_cells_batch_lookup_invalid_h3_returns_422() -> None:
     response = client.post("/risk/cells", json={"h3_ids": ["8828308281fffff", "bad_cell"]})
     assert response.status_code == 422
 
+
+def test_process_time_and_version_headers_present() -> None:
+    """Verify HTTP responses contain X-Process-Time and X-API-Version headers."""
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert "x-process-time" in response.headers
+    assert response.headers["x-api-version"] == "2.0.0"
+    assert response.headers["x-process-time"].endswith("ms")
+
+

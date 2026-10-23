@@ -11,7 +11,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.routes import geocode_api, health, places_api, risk_api, routes_api
@@ -164,6 +165,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_process_time_and_version_header(request: Request, call_next):
+    """Record request duration and attach X-Process-Time and X-API-Version headers."""
+    import time
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    process_time_ms = (time.perf_counter() - start_time) * 1000.0
+    response.headers["X-Process-Time"] = f"{process_time_ms:.2f}ms"
+    response.headers["X-API-Version"] = "2.0.0"
+    return response
+
 
 # Register route handlers
 app.include_router(health.router)
