@@ -23,6 +23,24 @@ def test_health_endpoint_returns_200() -> None:
     assert "lookup_rows" in data
 
 
+def test_liveness_probe_returns_alive() -> None:
+    """Verify GET /health/live returns HTTP 200 with alive status."""
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert response.json() == {"status": "alive"}
+
+
+def test_readiness_probe_returns_status() -> None:
+    """Verify GET /health/ready returns readiness payload."""
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    data = response.json()
+    assert "status" in data
+    assert "ready" in data
+    assert "region" in data
+
+
+
 def test_routes_endpoint_invalid_lat_returns_422() -> None:
     """Verify POST /routes with out-of-range latitude (e.g. 150.0) triggers Pydantic 422 error."""
     invalid_payload = {
