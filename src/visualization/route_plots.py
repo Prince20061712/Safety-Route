@@ -62,16 +62,18 @@ def plot_routes(
         if not coords:
             continue
 
-        risk_lvl = r.get("risk_level", "medium")
-        color = risk_colors.get(risk_lvl, "#3b82f6")
+        risk_lvl = str(r.get("risk_level", "medium")).lower()
+        color = risk_colors.get(risk_lvl, risk_colors.get("unknown", "#6b7280"))
         summary = r.get("summary", f"Route {idx + 1}")
-        risk_score = r.get("risk_score", 0.5)
+        risk_score = r.get("risk_score")
+        risk_score_str = f"{risk_score:.2f}" if risk_score is not None else "N/A"
         duration_min = round(r.get("duration_sec", 0) / 60.0, 1)
+        is_unknown = risk_lvl == "unknown" or r.get("data_status") == "insufficient_data"
 
         popup_html = f"""
         <div style="font-family: sans-serif; font-size: 13px;">
             <b>{summary}</b><br>
-            <b>Risk Score:</b> {risk_score:.2f} ({risk_lvl.upper()})<br>
+            <b>Risk Score:</b> {risk_score_str} ({risk_lvl.upper()})<br>
             <b>ETA:</b> {duration_min} min<br>
             <b>Distance:</b> {round(r.get('distance_m', 0) / 1000.0, 1)} km<br>
             <p>{r.get('reason', '')}</p>
@@ -82,9 +84,10 @@ def plot_routes(
             locations=coords,
             color=color,
             weight=6 if r.get("is_recommended") else 4,
-            opacity=0.85,
+            opacity=0.55 if is_unknown else (0.90 if r.get("is_recommended") else 0.70),
+            dash_array="8, 8" if is_unknown else None,
             popup=folium.Popup(popup_html, max_width=300),
-            tooltip=f"{summary} — Risk: {risk_score:.2f}, ETA: {duration_min} min",
+            tooltip=f"{summary} — Risk: {risk_score_str}, ETA: {duration_min} min",
         ).add_to(fmap)
 
         # Mark origin and destination for first route
@@ -118,14 +121,22 @@ def plot_risk_vs_eta(
     """
     logger.info("Generating Plotly Risk-vs-ETA tradeoff visualization...")
 
+    if not routes:
+        fig = go.Figure()
+        fig.update_layout(
+            title="Safety Risk vs. Travel Time (No routes)",
+            template="plotly_dark",
+        )
+        return fig
+
     data_rows = []
     for r in routes:
         data_rows.append(
             {
                 "summary": r.get("summary", "Route"),
                 "eta_min": r.get("duration_sec", 0) / 60.0,
-                "risk_score": r.get("risk_score", 0.5),
-                "risk_level": r.get("risk_level", "medium"),
+                "risk_score": r.get("risk_score") if r.get("risk_score") is not None else 0.0,
+                "risk_level": str(r.get("risk_level", "medium")).lower(),
                 "is_recommended": r.get("is_recommended", False),
                 "distance_km": r.get("distance_m", 0) / 1000.0,
             }
@@ -134,14 +145,15 @@ def plot_risk_vs_eta(
     df = pd.DataFrame(data_rows)
 
     color_map = {
-        "low": RISK_COLORS["low"],
-        "medium": RISK_COLORS["medium"],
-        "high": RISK_COLORS["high"],
+        "low": RISK_COLORS.get("low", "#22c55e"),
+        "medium": RISK_COLORS.get("medium", "#f59e0b"),
+        "high": RISK_COLORS.get("high", "#ef4444"),
+        "unknown": RISK_COLORS.get("unknown", "#6b7280"),
     }
 
     fig = go.Figure()
 
-    for level in ["low", "medium", "high"]:
+    for level in ["low", "medium", "high", "unknown"]:
         sub_df = df[df["risk_level"] == level]
         if sub_df.empty:
             continue
@@ -153,6 +165,7 @@ def plot_risk_vs_eta(
                 mode="markers+text",
                 name=f"{level.capitalize()} Risk",
                 text=sub_df["summary"],
+
                 textposition="top center",
                 marker=dict(
                     size=[22 if rec else 14 for rec in sub_df["is_recommended"]],
