@@ -205,7 +205,7 @@ curl -s -X POST "http://localhost:8001/routes" \
 - **`GET /health`**: Health status, active region, model version, and loaded lookup table row count.
 - **`GET /health/live`**: Fast liveness probe returning HTTP 200 `{"status": "alive"}` for container health monitoring.
 - **`GET /health/ready`**: Readiness probe checking whether model lookup tables and features are ready in memory.
-- **`GET /places/autocomplete`**: Google Places autocomplete search predictions with in-memory TTL caching...
+- **`GET /places/autocomplete`**: Google Places autocomplete search predictions with in-memory TTL caching.
 - **`GET /places/details/{place_id}`**: Resolves place IDs to coordinates and formatted addresses.
 - **`GET /geocode/reverse`**: Reverse geocodes coordinates to street addresses.
 - **`GET /places/search`**: Curated Mumbai landmarks and Photon geocoding search.
