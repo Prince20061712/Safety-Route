@@ -161,7 +161,7 @@ To enable live Google Maps integration, enable the following APIs in your [Googl
 
 - **Client-Side / Browser Key**: If embedding Maps JavaScript on the client, restrict the API key by **HTTP Referrers** (e.g., `http://localhost:5500/*`, `https://yourdomain.com/*`).
 - **Server-Side API Key**: Keep `GOOGLE_MAPS_API_KEY` in `.env` (never commit to git). Restrict this key in Google Cloud Console by **API Restrictions** to only allow Places API, Geocoding API, and Directions API.
-- **Fail-Safe Operation**: If no Google API key is configured or quotas are exceeded, SafeRoute automatically degrades gracefully with internal Mumbai curated landmarks, Photon geocoding, and OSRM routing...
+- **Fail-Safe Operation**: If no Google API key is configured or quotas are exceeded, SafeRoute automatically degrades gracefully with internal Mumbai curated landmarks, Photon geocoding, and OSRM routing.
 
 ### Example API Usage (curl)
 
