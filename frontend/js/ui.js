@@ -30,8 +30,8 @@ const UI = {
 
     routes.forEach((route, idx) => {
       const isRecommended = Boolean(route.is_recommended);
-      const durationMin = Math.round(route.eta_sec / 60);
-      const distanceKm = (route.distance_m / 1000).toFixed(1);
+      const duration = route.eta_sec == null ? "ETA unavailable" : "Est. " + Math.max(1, Math.round(route.eta_sec / 60)) + " min";
+      const distanceKm = route.distance_m < 1000 ? Math.round(route.distance_m) + " m" : (route.distance_m / 1000).toFixed(1) + " km";
       const riskScorePct = route.risk_score !== null ? (route.risk_score * 100).toFixed(0) : "—";
       const riskLevel = (route.risk_level || "unknown").toLowerCase();
       const dataCoverage = route.data_coverage !== undefined ? (route.data_coverage * 100).toFixed(0) : "—";
@@ -58,8 +58,8 @@ const UI = {
         </div>
 
         <div class="route-meta">
-          <div class="meta-item" title="Estimated travel time">${iconClock}<span class="meta-value">${durationMin} min</span></div>
-          <div class="meta-item" title="Route distance">${iconPin}<span class="meta-value">${distanceKm} km</span></div>
+          <div class="meta-item" title="OSRM estimate, no live traffic">${iconClock}<span class="meta-value">${duration}</span></div>
+          <div class="meta-item" title="Route distance">${iconPin}<span class="meta-value">${distanceKm}</span></div>
           <div class="meta-item data-coverage-item" title="Historical data coverage">${iconData}<span class="meta-value">${dataCoverage}%</span></div>
         </div>
 
@@ -71,7 +71,7 @@ const UI = {
           }
         </div>
 
-        ${isUnknown ? `<div class="data-notice">${iconWarn}Limited data — estimate unreliable.</div>` : ""}
+        ${isUnknown ? `<div class="data-notice">${iconWarn}Insufficient coverage for a risk estimate.</div>` : ""}
 
         ${(route.warnings || []).length ? `<div class="data-notice">${iconInfo}${route.warnings.join(" ")}</div>` : ""}
 
@@ -134,7 +134,7 @@ const UI = {
     const riskPct = route.risk_score !== null ? `${Math.round(route.risk_score * 100)}/100` : "No data";
     const text = [
       `SafeRoute — ${route.summary}`,
-      `ETA: ${Math.round(route.eta_sec / 60)} min | Distance: ${(route.distance_m / 1000).toFixed(1)} km`,
+      `OSRM estimate (no live traffic): ${route.eta_sec == null ? "unavailable" : "Est. " + Math.max(1, Math.round(route.eta_sec / 60)) + " min"} | Distance: ${(route.distance_m / 1000).toFixed(1)} km`,
       `Safety Risk: ${riskPct} (${(route.risk_level || "unknown").toUpperCase()})`,
       `Data Coverage: ${Math.round((route.data_coverage || 0) * 100)}%`,
       `Reason: ${route.reason}`,
@@ -214,6 +214,11 @@ const UI = {
   renderTradeoffChart(routes) {
     const chartContainer = document.getElementById("tradeoff-chart-container");
     if (!chartContainer || !routes || routes.length === 0) return;
+
+    if (routes.some(r => r.risk_score == null || r.eta_sec == null)) {
+      chartContainer.textContent = "Comparison unavailable without risk scores and travel times.";
+      return;
+    }
 
     const width = 340;
     const height = 150;
