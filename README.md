@@ -42,8 +42,10 @@ use the public FOSSGIS OSRM server for public points. This local single-worker
 demo limits requests to one every 1.2 seconds and caches successful responses in memory
 for one hour. The provider may log those public landmark coordinates. Do not run
 automated queries or multiple instances against the public service.
-Preset combinations without a provider route show explicitly labeled dashed synthetic lines.
-Custom requests return an error instead of inventing an alternative. Drag or zoom the map and click a card to highlight it.
+Road routing supports Car, Walk and Cycle. The Train tab offers a limited static
+Western Line example with walks at both ends. Bus and motorcycle routing are unavailable.
+Unsupported pairs clear the route overlays and results.
+Missing routes, rate limits and service failures leave the map without a route. Drag or zoom the map and click a card to highlight it.
 Leaflet 1.9.4 is bundled under frontend/vendor/leaflet with its license.
 Map and route data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
 Online street tiles use normal browser caching under the [tile policy](https://operations.osmfoundation.org/policies/tiles/).
@@ -60,7 +62,7 @@ exposes zero coverage and null risk, suppressing the legacy numeric zero.
 Route cards use OSRM distances and estimated travel durations rounded to minutes.
 These estimates exclude live traffic. Six forward preset alternatives have saved OSRM
 durations matched by exact route coordinates and distance. Return snapshots without
-duration and all synthetic previews show unavailable. No crash prediction or safety ranking.
+duration show unavailable. No crash prediction or safety ranking.
 
 Use the Crash reports button to explore 53 media reports independently of route scoring.
 See [data provenance, official comparisons and reproduction](docs/mumbai-media-reports.md).
@@ -69,6 +71,25 @@ supported landmarks. GET /demo/compare accepts origin, destination and mode. Onl
 requests are disabled unless online=true, as used by the local interface.
 POST /demo/search and POST /demo/route require explicit consent for a public query
 or custom endpoints respectively. GET /demo/reports serves the attributed historical subset.
+
+### Static Western Line examples
+
+Choose Train and try Bandra → Juhu or Dadar → Bandra. Swap to see the reverse
+direction. Dotted blue lines show saved OSRM walking paths. The solid magenta
+line follows the mapped railway. The route card lists the stations and walking estimates.
+Train time, platform access, waiting, transfers, fares and risk are unknown.
+The offline /demo/rail endpoint covers only the 12 ordered pairs of the following four
+landmarks, excluding trips that start and end at the same point.
+
+| Landmark | Station |
+|---|---|
+| Dadar TT Circle | Dadar Western (DDR) |
+| Bandra West | Bandra (BA) |
+| Juhu Beach | Vile Parle (VLP) |
+| Borivali West | Borivali (BVI) |
+
+These pairings illustrate network data. They do not optimize walking distance or
+verify entrance availability. See [rail sources, limitations and reproduction](docs/western-line.md).
 
 ### Docker alternative
 

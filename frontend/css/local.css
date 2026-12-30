@@ -120,8 +120,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .network-note {text-align:center}
 @media(max-height:540px) { .map-floating-legend {display:block} }
 .edit-trip {background:transparent;border:0;padding:0 6px;min-height:44px;font:650 14px var(--font-sans);color:#214887;cursor:pointer}
-.mode-tab.preview-mode {color:#576379}
-.mode-tab.preview-mode.active {color:#932636}
+.mode-tab.unavailable-mode {color:#576379}
+.mode-tab.unavailable-mode.active {color:#932636}
 @media(max-width:360px) {
   #route-count-label {font-size:11px!important}
   .map-floating-legend button,#panel-toggle {font-size:12px;padding:0 8px}
@@ -130,3 +130,16 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .consent.result {width:100%;background:#edf3ff;color:#15366a}
 .consent.result:hover {background:#dae6fc}
 #feedback {overflow-wrap:anywhere}
+
+#mode-notice:not(:empty) {padding:10px 12px;border-radius:10px;background:#fff3de;color:#643d0a;font:600 14px/1.45 var(--font-sans)}
+#mode-notice:empty {display:none}
+#btn-search:disabled:not([aria-busy="true"]) {cursor:default}
+.presets-container[hidden],.location-actions-bar[hidden] {display:none}
+.rail-card {cursor:default;gap:10px;border-color:#c4cee0;font-size:15px}
+.rail-card:hover {transform:none}
+.rail-card ol {list-style:none;display:grid;gap:12px}
+.rail-card li {border-left:4px dotted #1246b2;padding-left:10px}
+.rail-card li:nth-child(2) {border-left:4px solid #a22260}
+.rail-card li div,.rail-card p {font-size:14px;color:var(--text-muted)}
+.rail-card summary {cursor:pointer;padding:12px 0;font-weight:600;color:#214887}
+.rail-card details p+p {margin-top:10px}

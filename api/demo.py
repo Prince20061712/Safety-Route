@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from pydantic import BaseModel, Field
 from api.place_search import in_bounds, search_public
+from api.rail import journey
 from api.public_routes import PROFILES, road_routes
 from src.routing import aggregate_route_risk, resample_points
 from src.utils import haversine, point_to_h3
@@ -67,22 +68,26 @@ def places():
 ROADS = json.loads(Path(__file__).with_name("road_examples.json").read_text())["routes"]
 
 
+@app.get("/demo/rail")
+def rail(origin: str, destination: str):
+    example = journey(origin, destination)
+    if not example:
+        raise HTTPException(404, "No verified rail example for this pair.")
+    return example
+
+
 @app.get("/demo/compare")
 def compare(origin: str, destination: str, mode: str = "driving", online: bool = False):
     if origin not in PLACES or destination not in PLACES or origin == destination:
         raise HTTPException(422, "Choose two different demo locations.")
     roads = ROADS.get(f"{origin}|{destination}") if mode == "driving" else None
-    source = "saved"
+    source = "saved" if roads else ("offline" if mode in PROFILES else "unsupported")
     if not roads and online and mode in PROFILES:
         roads, source = road_routes(PLACES[origin], PLACES[destination], mode)
-    if roads:
-        return {"synthetic": False, "source": source, "origin": origin, "destination": destination,
-                "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
-                           for i, r in enumerate(roads)]}
-    result = build_routes(origin, PLACES[origin], destination, PLACES[destination])
-    result["source"] = "synthetic"
-    result["fallback"] = source if source != "saved" else "preview"
-    return result
+    # Never substitute a straight line, another profile or a synthetic fixture.
+    return {"synthetic": False, "source": source, "origin": origin, "destination": destination,
+            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
+                       for i, r in enumerate(roads or [])]}
 
 
 @app.get("/demo")

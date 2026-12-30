@@ -127,17 +127,34 @@
       if (request === version) feedback.textContent = "Search failed. Pick a map point or enter coordinates.";
     }
   }
-  let synthetic = true, routeLabel = "";
+  let routeLabel = "";
   function draw(fit = false) {
     overlay.clearLayers();
-    label.textContent = lines.length
+    const rail = currentTravelMode === "transit" && lines.length;
+    label.textContent = rail ? "Train demo · Dotted walks" : lines.length
       ? routeLabel + lines[selected].name
-      : "Mumbai · Select a landmark";
+      : unavailable() ? modes[currentTravelMode]+" unavailable" : "Mumbai · Select a landmark";
     let active;
     lines.forEach((line,i) => {
+      if (rail) {
+        const walk = line.mode === "walk";
+        L.polyline(line.vertices, {
+          weight:walk ? 5 : 6, color:walk ? "#1246b2" : "#a22260",
+          dashArray:walk ? "2 8" : null, interactive:false
+        }).addTo(overlay);
+        if (!walk) {
+          for (const n of [0,-1]) {
+            const title = document.createElement("span");
+            title.textContent = line.stations.at(n)+" station";
+            L.circleMarker(line.vertices.at(n),{radius:7,weight:3,color:"#a22260",fillColor:"white",fillOpacity:1})
+              .bindTooltip(title,{permanent:true,direction:"auto",offset:[8,0]}).addTo(overlay);
+          }
+        }
+        return;
+      }
       const path = L.polyline(line.vertices, {
         weight:i === selected ? 6 : 5, color:i === selected ? "#2454ce" : "#77839b",
-        dashArray:synthetic ? "8 7" : null, opacity:0.95
+        opacity:0.95
       }).on("click", () => document.querySelector(`.route-card[data-index="${i}"]`)?.click()).addTo(overlay);
       if (i === selected) active = path;
     });
@@ -149,13 +166,14 @@
     }
     for (const [name,point] of visible) {
       const endpoint = fields.findIndex(f => f.value === name);
+      if (rail && endpoint < 0) continue;
       const marker = L.circleMarker(point, {
         bubblingMouseEvents:false, radius:endpoint < 0 ? 6 : 10, color:"white", weight:2, fillOpacity:1,
         fillColor:endpoint < 0 ? "#536380" : "#ff4757"
       }).addTo(overlay);
       const short = map.clientWidth < 370 ? name.split(/[, ]/)[0] : name.split(",")[0];
       const tooltip = document.createElement("span");
-      tooltip.textContent = (endpoint < 0 ? "" : ["A · ","B · "][endpoint]) +
+      tooltip.textContent = rail ? ["A","B"][endpoint] : (endpoint < 0 ? "" : ["A · ","B · "][endpoint]) +
         (Object.hasOwn(places,name) ? short : (name.includes("(") ? short.slice(0,20) : "Map point"));
       marker.bindTooltip(tooltip,
         {permanent:endpoint >= 0 || picking >= 0, direction:"top",offset:[0,-9]});
@@ -177,7 +195,10 @@
     feedback.textContent = "";
     document.querySelectorAll(".preset-chip").forEach(chip => chip.setAttribute("aria-pressed","false"));
     lines = [];
-    list.textContent = message;
+    selected = 0;
+    UI.currentRoutes = [];
+    UI.selectedRouteIndex = null;
+    list.textContent = unavailable() ? "No routes for this mode." : message;
     byId("route-count-label").textContent = "";
     chart.textContent = "Risk comparison unavailable.";
     draw();
@@ -291,13 +312,135 @@
       reportToggle.textContent = "Reports unavailable · Retry";
     } finally { reportToggle.disabled = false; }
   };
-  const modes = {driving:"Car",walking:"Walk",bicycling:"Cycle",two_wheeler:"Moto",transit:"Transit",best:"Demo"};
+  const modes = {driving:"Car",walking:"Walk",bicycling:"Cycle",two_wheeler:"Moto",transit:"Train"};
+  const unsupported = {
+    two_wheeler: "Motorcycle routing is unavailable."
+  };
+  const unavailable = () => unsupported[currentTravelMode];
+  const modeNotice = document.createElement("div");
+  modeNotice.id = "mode-notice";
+  modeNotice.setAttribute("role","status");
+  document.querySelector(".travel-modes-bar").after(modeNotice);
+  document.querySelector('.mode-tab[data-mode="best"]').remove();
+  const railPlaces = ["Dadar TT Circle", "Bandra West", "Juhu Beach", "Borivali West"];
+  const railExamples = document.createElement("div");
+  railExamples.className = "presets-container rail-presets";
+  railExamples.hidden = true;
+  const roadExamples = document.querySelector(".presets-container");
+  const tripHeading = document.querySelector(".presets-section-label");
+  roadExamples.after(railExamples);
+  for (const [from,to] of [[1,2],[0,1],[0,3],[2,3]]) {
+    const chip = document.createElement("button");
+    chip.className = "preset-chip";
+    const names = [railPlaces[from],railPlaces[to]];
+    chip.textContent = names.map(n => n.split(" ")[0]).join(" → ");
+    chip.onclick = () => {
+      fields.forEach((field,i)=>{ field.value = names[i]+", Mumbai"; });
+      runSearch();
+    };
+    railExamples.append(chip);
+  }
+
+  function updateModePanel(mode) {
+    const train = mode === "transit";
+    networkNote.hidden = train;
+    document.querySelector(".location-actions-bar").hidden = train;
+    roadExamples.hidden = train;
+    railExamples.hidden = !train;
+    tripHeading.textContent = train ? "Western Line examples · swap for return" : "Try a Mumbai trip";
+    modeNotice.textContent = train
+      ? "Static train demo · Dadar, Bandra, Juhu via Vile Parle and Borivali only. No live service or train times."
+      : unavailable() ? unavailable()+" Choose Car, Walk or Cycle." : "";
+  }
+
+  function renderJourney(data) {
+    const [first,train,last] = data.legs;
+    const stops = train.stations;
+    const board = stops[0], exit = stops.at(-1);
+    const distance = leg => leg.meters < 1000 ? Math.round(leg.meters)+" m" : (leg.meters/1000).toFixed(1)+" km";
+    const walk = leg => distance(leg) + (leg.duration == null ? "" : " · Est. "+Math.max(1,Math.round(leg.duration/60))+" min");
+    const card = document.createElement("article");
+    card.className = "route-card rail-card";
+    const heading = document.createElement("strong");
+    heading.textContent = board+" → "+exit+" · Western Line";
+    card.append(heading);
+    const steps = document.createElement("ol");
+    for (const [name,detail] of [
+      ["Walk to "+board+" station", walk(first)],
+      ["Local train to "+exit, distance(train)+" · "+(stops.length-1)+" stops · Time unavailable"],
+      ["Walk to "+fields[1].value.split(",")[0], walk(last)]
+    ]) {
+      const step = document.createElement("li");
+      const caption = document.createElement("strong");
+      caption.textContent = name;
+      const meta = document.createElement("div");
+      meta.textContent = detail;
+      step.append(caption,meta);
+      steps.append(step);
+    }
+    card.append(steps);
+    const note = document.createElement("p");
+    note.textContent = "Static example only. No train, wait or transfer times. Station access and platform connections are unverified. Gaps are left open.";
+    card.append(note);
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Stations and data sources";
+    const route = document.createElement("p");
+    route.textContent = stops.join(" → ");
+    const source = document.createElement("p");
+    source.innerHTML = `Unofficial <a href="https://github.com/TracksideTransport/Mumbai-Suburban-Rail-GTFS" target="_blank" rel="noopener">TracksideTransport</a> via
+      <a href="https://github.com/reclaimchennai/India_GTFS/tree/main/maharashtra/mumbai" target="_blank" rel="noopener">India_GTFS</a>.
+      Western Railway public timetable 79, September 2026. Walks from FOSSGIS OSRM.
+      Geometry © OpenStreetMap contributors (ODbL 1.0). Station names and order © Wikipedia contributors (CC BY-SA 4.0).`;
+    details.append(summary,route,source);
+    card.append(details);
+    list.replaceChildren(card);
+    byId("route-count-label").textContent = "Static · Risk unknown";
+    lines = data.legs;
+    draw(true);
+    if (!tabs.includes(document.activeElement)) list.parentElement.scrollIntoView({block:"start"});
+  }
+
+  async function loadRail(names) {
+    reset("Loading the rail example…");
+    const request = version;
+    const supported = names.every(n => railPlaces.some(p => n === p+", Mumbai"));
+    if (!supported || names[0] === names[1]) {
+      feedback.textContent = "No train example for this pair. Choose a Western Line example or switch modes.";
+      list.textContent = "Train route unavailable.";
+      return;
+    }
+    busy(true);
+    try {
+      const params = new URLSearchParams({origin:names[0],destination:names[1]});
+      const response = await fetch("/demo/rail?"+params, {signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (version !== request) return;
+      if (data.source !== "western_static" || data.legs.map(l=>l.mode).join() !== "walk,rail,walk" ||
+          data.legs.some(l=>l.vertices.length<2)) throw Error();
+      renderJourney(data);
+    } catch {
+      if (version === request) reset("Train example unavailable. Check the local server.");
+    } finally {
+      if (version === request) busy(false);
+    }
+  }
+  const selectMode = window.selectTravelMode;
+  window.selectTravelMode = mode => {
+    // Invalidate any pending search even when one input is empty.
+    pick(-1);
+    reset();
+    selectMode(mode);
+    updateModePanel(mode);
+    if (!fields.every(field=>field.value.trim())) reset();
+  };
   const tabs = [...document.querySelectorAll(".mode-tab")];
   tabs.forEach((tab,i) => {
     const mode = tab.dataset.mode;
-    if (["two_wheeler","transit","best"].includes(mode)) tab.classList.add("preview-mode");
+    if (unsupported[mode]) tab.classList.add("unavailable-mode");
     tab.querySelector(".mode-label").textContent = modes[mode];
-    tab.title = modes[mode] + (["driving","walking","bicycling"].includes(mode) ? " · OSRM" : " · Synthetic preview only");
+    tab.title = modes[mode] + (unsupported[mode] ? " · Unavailable" : mode === "transit" ? " · Static Western Line" : " · OSRM");
     tab.setAttribute("aria-label",tab.title);
     tab.onkeydown = e => {
       if (!["ArrowRight","ArrowLeft"].includes(e.key)) return;
@@ -308,8 +451,8 @@
     };
   });
   function busy(loading) {
-    search.disabled = loading;
-    search.textContent = loading ? "Finding routes…" : "Find routes";
+    search.disabled = loading || Boolean(unavailable());
+    search.textContent = unavailable() ? "Mode unavailable" : loading ? "Finding routes…" : "Find routes";
     list.setAttribute("aria-busy", String(loading));
   }
   function matches(value) {
@@ -337,10 +480,12 @@
     }
     function suggest() {
       close();
-      const choices = matches(resolvePoint(field.value) ? "" : field.value);
+      const choices = matches(resolvePoint(field.value) ? "" : field.value)
+        .filter(n => currentTravelMode !== "transit" || railPlaces.includes(n.split(",")[0]));
       box.replaceChildren();
       if (!choices.length) {
-        if (!resolvePoint(field.value)) feedback.textContent = "Press Enter or Find routes to search for a public place.";
+        if (!resolvePoint(field.value)) feedback.textContent = currentTravelMode === "transit"
+          ? "Choose one of the four train examples." : "Press Enter or Find routes to search for a public place.";
         return;
       }
       choices.forEach((name,n) => {
@@ -381,12 +526,14 @@
   });
   window.runSearch = async (confirmed = false) => {
     pick(-1);
+    if (unavailable()) return reset();
     const names = fields.map(field => {
       const value = field.value.trim();
       const exact = Object.keys(places).find(n => n.toLowerCase()===value.toLowerCase()
         || n.split(",")[0].toLowerCase()===value.toLowerCase());
       return exact || value;
     });
+    if (currentTravelMode === "transit") return loadRail(names);
     const points = names.map(resolvePoint);
     const missing = points.findIndex(p=>!p);
     if (missing >= 0) {
@@ -411,11 +558,6 @@
       locationState[i ? "destination" : "origin"] = {lat,lng,name:names[i]};
     });
     const custom = names.some(n=>!Object.hasOwn(places,n));
-    if (custom && !["walking","driving","bicycling"].includes(currentTravelMode)) {
-      reset();
-      feedback.textContent = "For custom locations, choose Car, Walk or Cycle.";
-      return;
-    }
     if (custom && confirmed !== true) {
       reset();
       showAction("Send both coordinates to FOSSGIS OSRM for this "+modes[currentTravelMode].toLowerCase()+
@@ -440,27 +582,23 @@
       if (!response.ok) throw Error();
       const data = await response.json();
       if (request !== version) return;
-      if (!data.routes.length) {
+      if (data.synthetic !== false || !["saved","online","cached"].includes(data.source) || !data.routes.length) {
         feedback.textContent = data.source==="busy" ? "Routing busy. Try again shortly." : "No road route available. Try a nearby point or a saved car preset.";
         list.textContent = "No route available.";
         return;
       }
       status.textContent = "Local demo";
-      synthetic = data.synthetic;
       lines = data.routes;
       selected = 0;
-      const source = {synthetic:"Synthetic",saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
-      routeLabel = synthetic ? "Synthetic line " : modes[currentTravelMode] + " route ";
+      const source = {saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
+      routeLabel = modes[currentTravelMode] + " route ";
       draw(true);
       byId("route-count-label").textContent = source + " · Risk unknown";
-      if (synthetic) {
-        feedback.textContent = ({busy:"Provider busy. Please retry shortly.",unavailable:"Routing unavailable.",preview:"Mode unavailable."})[data.fallback] + " Dashed lines are synthetic.";
-      }
       UI.renderRouteCards(lines.map((r,i) => ({
         ...r, route_index:i, summary:routeLabel+r.name, distance_m:r.distance_m,
         travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
         is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
-        reason:`${r.samples} samples across ${r.cells} H3 cells. No crash lookup loaded. ${synthetic ? "Synthetic geometry only. No provider route for this selection." : source + " geometry © OpenStreetMap contributors, ODbL. No live traffic."}`
+        reason:`${r.samples} samples across ${r.cells} H3 cells. No crash lookup loaded. ${source} geometry © OpenStreetMap contributors, ODbL. No live traffic.`
       })), i => { selected = i; draw(); });
       list.querySelectorAll(".route-card").forEach((card,i) => {
         const title = card.querySelector(".route-summary");
@@ -483,7 +621,7 @@
       document.querySelectorAll(".preset-chip").forEach(chip => {
         chip.setAttribute("aria-pressed",String(chip.textContent.trim().split(" → ").every((n,i)=>names[i].startsWith(n))));
       });
-      if (request > 1 && !fields.includes(document.activeElement) && !synthetic && !tabs.includes(document.activeElement)) {
+      if (request > 1 && !fields.includes(document.activeElement) && !tabs.includes(document.activeElement)) {
         list.parentElement.scrollIntoView({block:"start"});
       }
     } catch {

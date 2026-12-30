@@ -23,7 +23,7 @@ def test_original_presets():
             if origin == a:
                 assert len(result.json()["routes"][0]["vertices"]) > 50
                 walking = client.get("/demo/compare", params=dict(origin=a, destination=b, mode="walking"))
-                assert walking.json()["synthetic"]
+                assert walking.json()["source"] == "offline" and walking.json()["routes"] == []
             for route in result.json()["routes"]:
                 assert route["risk_score"] is None and route["data_coverage"] == 0
     assert client.get("/demo/compare?origin=x&destination=y").status_code == 422
@@ -56,20 +56,20 @@ def test_missing_lookup_and_public_routing(monkeypatch):
     monkeypatch.setattr(public_routes, "_cache", {})
     monkeypatch.setattr(public_routes, "_next_call", 0)
     params = dict(origin="Bandra West, Mumbai", destination="Powai Hiranandani, Mumbai")
-    assert client.get("/demo/compare", params=params).json()["synthetic"]
+    assert client.get("/demo/compare", params=params).json()["routes"] == []
     params["online"] = True
     for source in ("online", "cached"):
         data = client.get("/demo/compare", params=params).json()
         assert data["source"] == source and not data["synthetic"]
         assert data["routes"][0]["risk_score"] is None
     params["mode"] = "walking"
-    assert client.get("/demo/compare", params=params).json()["fallback"] == "busy"
+    busy = client.get("/demo/compare", params=params).json()
+    assert busy["source"] == "busy" and busy["routes"] == []
     get.assert_called_once()
     monkeypatch.setattr(public_routes, "_next_call", 0)
     get.side_effect = public_routes.requests.Timeout()
     result = client.get("/demo/compare", params=params).json()
-    assert result["synthetic"] and result["fallback"] == "unavailable"
-    assert result["routes"][0]["risk_level"] == "unknown"
+    assert result["source"] == "unavailable" and result["routes"] == []
 
 
 def test_reports_are_separate_from_scores():
@@ -145,7 +145,62 @@ def test_snapshot_and_fixture_labels():
     params = dict(origin="Bandra West, Mumbai", destination="Juhu Beach, Mumbai")
     saved = client.get("/demo/compare",params=params).json()
     assert saved["source"] == "saved" and saved["routes"][0]["eta_sec"] == 450.7
-    params["mode"] = "transit"
-    preview = client.get("/demo/compare",params=params).json()
-    assert preview["source"] == "synthetic"
-    assert all(r["eta_sec"] is None for r in preview["routes"])
+
+
+def test_unsupported_modes_never_route_or_fall_back(monkeypatch):
+    from unittest.mock import Mock
+    provider = Mock(side_effect=AssertionError("Unsupported mode reached OSRM"))
+    monkeypatch.setattr("api.demo.road_routes", provider)
+    params = dict(origin="Bandra West, Mumbai", destination="Juhu Beach, Mumbai", online=True)
+    for mode in ("transit", "bus", "train", "two_wheeler", "motorcycle", "best", "unknown"):
+        data = client.get("/demo/compare", params={**params, "mode": mode}).json()
+        assert data["source"] == "unsupported" and not data["synthetic"]
+        assert data["routes"] == []
+        body = dict(origin=[19.0596,72.8295], destination=[19.0988,72.8264], mode=mode, consent=True)
+        assert client.post("/demo/route", json=body).status_code == 422
+    provider.assert_not_called()
+    assert client.get("/demo/compare", params=params).json()["source"] == "saved"
+
+
+def test_static_rail_pairs_and_boundaries(monkeypatch):
+    from api import rail
+    from src.utils import haversine
+    from unittest.mock import Mock
+    calls = Mock(side_effect=AssertionError("Rail examples must not use road routing at runtime"))
+    monkeypatch.setattr("api.demo.road_routes", calls)
+    places = client.get("/demo/places").json()
+    for origin in rail.LINKS:
+        for destination in rail.LINKS:
+            params = dict(origin=origin, destination=destination)
+            response = client.get("/demo/rail", params=params)
+            if origin == destination:
+                assert response.status_code == 404
+                continue
+            data = response.json()
+            assert data["source"] == "western_static"
+            assert data["risk_score"] is data["eta_sec"] is None
+            first, train, last = data["legs"]
+            assert [first["mode"], train["mode"], last["mode"]] == ["walk","rail","walk"]
+            assert train["duration"] is None and first["duration"] > 0 and last["duration"] > 0
+            assert haversine(*places[origin], *first["vertices"][0]) < 65
+            assert haversine(*places[destination], *last["vertices"][-1]) < 65
+            assert haversine(*first["vertices"][-1], *train["vertices"][0]) < 120
+            assert haversine(*last["vertices"][0], *train["vertices"][-1]) < 120
+            assert len(train["vertices"]) > len(train["stations"]) >= 4
+            assert data["shape"].startswith("WR_WESTERN_")
+    assert client.get("/demo/rail", params=dict(origin="BKC, Mumbai",destination="Juhu Beach, Mumbai")).status_code == 404
+    calls.assert_not_called()
+
+
+def test_rail_uses_directional_track_vertices():
+    def segment(a,b):
+        return client.get("/demo/rail", params=dict(origin=a+", Mumbai",destination=b+", Mumbai")).json()["legs"][1]
+    north = segment("Bandra West","Juhu Beach")
+    assert north["stations"] == ["Bandra","Khar Road","Santacruz","Vile Parle"]
+    assert north["meters"] == 5109
+    south = segment("Juhu Beach","Bandra West")
+    assert south["stations"] == north["stations"][::-1]
+    assert south["vertices"] != north["vertices"][::-1]
+    assert segment("Dadar TT Circle","Bandra West")["stations"] == [
+        "Dadar","Matunga Road","Mahim Junction","Bandra"
+    ]
