@@ -1,0 +1,511 @@
+// Local adapter. Only selected public landmarks can reach the routing provider.
+(() => {
+  const byId = id => document.getElementById(id);
+  const fields = [byId("origin-input"), byId("dest-input")];
+  const map = byId("map");
+  const chart = byId("tradeoff-chart-container");
+  const list = byId("routes-list");
+  const status = byId("backend-status-text");
+  let places = {}, lines = [], selected = 0, picking = -1, version = 0;
+
+  document.querySelector(".disclaimer-inner span").textContent =
+    "Classroom demo · No safety predictions or navigation.";
+  document.querySelector(".map-floating-legend .legend-title").textContent = "Risk level • Unknown";
+  byId("btn-search").title = "Compare demo routes and check coverage";
+  chart.title = "No historical coverage";
+  chart.style.cssText = "display:grid;place-items:center;padding:16px;text-align:center;font-size:12px";
+  for (const button of document.querySelectorAll('[onclick="useCurrentLocation()"]')) {
+    button.disabled = true;
+    button.title = "GPS unavailable in demo mode";
+    button.style.opacity = ".55";
+  }
+
+  const viewer = L.map(map, {minZoom: 9, maxZoom: 19, zoomControl: false,
+    zoomAnimation: !matchMedia("(prefers-reduced-motion: reduce)").matches});
+  L.control.zoom({position:"topright"}).addTo(viewer);
+  viewer.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+  viewer.attributionControl.addAttribution(
+    '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ' +
+    '<a href="https://routing.openstreetmap.de/about.html">OSRM / FOSSGIS</a> · ' +
+    '<a href="https://www.openstreetmap.org/fixthemap">Fix the map</a>');
+  map.style.isolation = "isolate";
+  map.style.backgroundImage = "linear-gradient(#b8c4d2 1px,transparent 1px),linear-gradient(90deg,#b8c4d2 1px,transparent 1px)";
+  map.style.backgroundSize = "48px 48px";
+  const badge = L.control({position:"topleft"});
+  const info = document.createElement("div");
+  info.style.cssText = "background:var(--bg);padding:9px;border-radius:10px;font-weight:600;max-width:55vw";
+  const label = document.createElement("div");
+  const availability = document.createElement("div");
+  availability.setAttribute("role","status");
+  availability.textContent = "Loading street map…";
+  info.append(label,availability);
+  badge.onAdd = () => info;
+  badge.addTo(viewer);
+
+  // Standard browser cache and referrer. Only request tiles for the current view.
+  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19, updateWhenIdle:true, referrerPolicy:"strict-origin-when-cross-origin"
+  });
+  const failed = new Set();
+  tiles.on("tileerror", e => {
+    failed.add(e.tile);
+    availability.textContent = "Street map unavailable in some areas";
+  });
+  tiles.on("tileunload", e => failed.delete(e.tile));
+  tiles.on("load", () => {
+    availability.textContent = failed.size ? "Street map unavailable in some areas" : "";
+  });
+  tiles.addTo(viewer);
+  const overlay = L.featureGroup().addTo(viewer);
+  new ResizeObserver(() => viewer.invalidateSize()).observe(map);
+  // Distinct from the eight presets. Custom points stay in this tab until approval.
+  const picked = new Map();
+  const inside = ([lat,lon]) => lat >= 18.89 && lat <= 19.275 && lon >= 72.75 && lon <= 73.05;
+  function resolvePoint(value) {
+    const query = value.trim();
+    if (picked.has(query)) return picked.get(query);
+    if (Object.hasOwn(places,query)) return places[query];
+    if (!/^[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?$/.test(query)) return null;
+    return query.split(",").map(Number);
+  }
+  function setPoint(i, point, name) {
+    if (!inside(point)) {
+      feedback.textContent = "Outside the project area. Use 18.89–19.275° N, 72.75–73.05° E.";
+      return;
+    }
+    const coords = point.map(n=>n.toFixed(5)).join(", ");
+    const value = name ? name+" ("+coords+")" : coords;
+    picked.set(value,point);
+    fields[i].value = value;
+    pick(-1);
+    reset();
+    feedback.textContent = "Point selected locally. Choose Find routes to review the trip.";
+  }
+  viewer.on("click", e => {
+    if (picking >= 0) setPoint(picking,[e.latlng.lat,e.latlng.lng]);
+  });
+  function showAction(copy, title, action) {
+    feedback.textContent = copy;
+    const button = document.createElement("button");
+    button.className = "consent";
+    button.textContent = title;
+    button.onclick = () => { button.disabled = true; action(); };
+    feedback.append(button);
+    feedback.scrollIntoView({block:"nearest"});
+    button.focus({preventScroll:true});
+  }
+  function post(path,body) {
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({...body,consent:true}),signal:AbortSignal.timeout(12000)});
+  }
+  async function lookup(i,query) {
+    const request = ++version;
+    feedback.textContent = "Looking for public places…";
+    try {
+      const response = await post("/demo/search",{query});
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (request !== version) return;
+      if (!data.results.length) {
+        feedback.textContent = ({busy:"Search busy. Retry shortly.",unavailable:"Search provider unavailable."})[data.status]
+          || "No matches inside the project area. Try another name, a map point or coordinates.";
+        return;
+      }
+      feedback.textContent = "Choose a result · Photon / © OpenStreetMap contributors";
+      const shown = new Set();
+      for (const item of data.results) {
+        const row = document.createElement("button");
+        row.className = "consent result";
+        row.textContent = item.name+" · "+item.lat.toFixed(4)+", "+item.lon.toFixed(4);
+        if (shown.has(row.textContent)) continue;
+        shown.add(row.textContent);
+        row.onclick = () => setPoint(i,[item.lat,item.lon],item.name);
+        feedback.append(row);
+      }
+      feedback.querySelector("button").focus();
+    } catch {
+      if (request === version) feedback.textContent = "Search failed. Pick a map point or enter coordinates.";
+    }
+  }
+  let synthetic = true, routeLabel = "";
+  function draw(fit = false) {
+    overlay.clearLayers();
+    label.textContent = lines.length
+      ? routeLabel + lines[selected].name
+      : "Mumbai · Select a landmark";
+    let active;
+    lines.forEach((line,i) => {
+      const path = L.polyline(line.vertices, {
+        weight:i === selected ? 6 : 5, color:i === selected ? "#2454ce" : "#77839b",
+        dashArray:synthetic ? "8 7" : null, opacity:0.95
+      }).on("click", () => document.querySelector(`.route-card[data-index="${i}"]`)?.click()).addTo(overlay);
+      if (i === selected) active = path;
+    });
+    active?.bringToFront();
+    const visible = new Map(Object.entries(places));
+    for (const field of fields) {
+      const point = resolvePoint(field.value);
+      if (point && inside(point)) visible.set(field.value,point);
+    }
+    for (const [name,point] of visible) {
+      const endpoint = fields.findIndex(f => f.value === name);
+      const marker = L.circleMarker(point, {
+        bubblingMouseEvents:false, radius:endpoint < 0 ? 6 : 10, color:"white", weight:2, fillOpacity:1,
+        fillColor:endpoint < 0 ? "#536380" : "#ff4757"
+      }).addTo(overlay);
+      const short = map.clientWidth < 370 ? name.split(/[, ]/)[0] : name.split(",")[0];
+      const tooltip = document.createElement("span");
+      tooltip.textContent = (endpoint < 0 ? "" : ["A · ","B · "][endpoint]) +
+        (Object.hasOwn(places,name) ? short : (name.includes("(") ? short.slice(0,20) : "Map point"));
+      marker.bindTooltip(tooltip,
+        {permanent:endpoint >= 0 || picking >= 0, direction:"top",offset:[0,-9]});
+      marker.on("click", () => {
+        fields[picking < 0 ? 1 : picking].value = name;
+        pick(-1);
+        reset();
+        if (fields.every(f => f.value)) runSearch();
+      });
+    }
+    if (fit && lines.length) {
+      viewer.fitBounds(lines.flatMap(r => r.vertices), {paddingTopLeft:[40,Math.min(66,map.clientHeight/4)],paddingBottomRight:[40,Math.min(66,map.clientHeight/4)],maxZoom:15,animate:false});
+    }
+  }
+
+  function reset(message = "Choose a place, a map point or a preset.") {
+    version++;
+    busy(false);
+    feedback.textContent = "";
+    document.querySelectorAll(".preset-chip").forEach(chip => chip.setAttribute("aria-pressed","false"));
+    lines = [];
+    list.textContent = message;
+    byId("route-count-label").textContent = "";
+    chart.textContent = "Risk comparison unavailable.";
+    draw();
+  }
+
+  function pick(index) {
+    picking = index;
+    ["btn-map-origin","btn-map-dest"].forEach((id,i)=>byId(id).setAttribute("aria-pressed",String(index===i)));
+    const notice = byId("map-click-notice");
+    notice.style.display = index < 0 ? "none" : "block";
+    notice.textContent = "Tap a point on the map. Tap the same button to cancel.";
+  }
+  window.toggleMapClickMode = target => {
+    const next = target === "origin" ? 0 : 1;
+    pick(next === picking ? -1 : next);
+    draw();
+    if (picking >= 0) label.textContent = picking === 0 ? "Pick start" : "Pick destination";
+  };
+  const clear = window.clearInputs;
+  window.clearInputs = () => {
+    picked.clear(); clear(); pick(-1); reset();
+    locationState.origin = {};
+    locationState.destination = {};
+  };
+  const search = byId("btn-search");
+  search.textContent = "Find routes";
+  search.title = "Find a public place or compare routes";
+  const feedback = document.createElement("div");
+  feedback.id = "feedback";
+  feedback.setAttribute("role","status");
+  search.before(feedback);
+  const networkNote = document.createElement("small");
+  networkNote.textContent = "Place name or lat, lon · Search via Photon. OSRM estimates exclude live traffic. Public locations only.";
+  networkNote.className = "network-note";
+  search.after(networkNote);
+  const panel = document.querySelector(".sidebar-panel");
+  const edit = document.createElement("button");
+  edit.className = "edit-trip";
+  edit.textContent = "Edit trip";
+  edit.onclick = () => { panel.scrollTop = 0; fields[0].focus(); };
+  byId("route-count-label").after(edit);
+  const layout = document.querySelector(".app-container");
+  const expand = document.createElement("button");
+  expand.id = "panel-toggle";
+  expand.textContent = "Larger map";
+  expand.onclick = () => {
+    const big = layout.classList.toggle("expanded");
+    expand.textContent = big ? "Show panel" : "Larger map";
+    expand.setAttribute("aria-expanded", String(big));
+    requestAnimationFrame(() => {
+      viewer.invalidateSize();
+      if (viewer.hasLayer(reports)) viewer.fitBounds(reports.getBounds(),{padding:[32,48],animate:false});
+      else draw(true);
+    });
+  };
+  map.after(expand);
+  document.querySelector(".presets-section-label").textContent = "Try a Mumbai trip";
+  byId("btn-map-origin").textContent = "Pick start on map";
+  byId("btn-map-dest").textContent = "Pick end on map";
+  byId("dest-input").placeholder = "Destination";
+  const reports = L.featureGroup();
+  const legend = document.querySelector(".map-floating-legend");
+  legend.title = "Media-reported fatal crashes, 2022–23. Sparse historical sample.";
+  const reportToggle = document.createElement("button");
+  reportToggle.textContent = "Crash reports · 2022–23";
+  reportToggle.setAttribute("aria-pressed","false");
+  legend.replaceChildren(reportToggle);
+  const citation = document.createElement("details");
+  citation.className = "report-note";
+  citation.innerHTML = `<summary>About the crash reports</summary>
+    53 media-reported fatal crashes within the project area. Reporting is incomplete.
+    Points are approximate and do not measure route risk. Filtered and standardized from
+    Ashutosh Ashutosh and Sai Chand, <a href="https://doi.org/10.17632/bc5sv6wnd9.7" target="_blank" rel="noopener">Media Reported Road Traffic Crash Data v7</a>,
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.`;
+  panel.append(citation);
+  reportToggle.onclick = async () => {
+    if (viewer.hasLayer(reports)) {
+      viewer.removeLayer(reports);
+      reportToggle.textContent = "Crash reports · 2022–23";
+      reportToggle.setAttribute("aria-pressed","false");
+      draw(true);
+      return;
+    }
+    reportToggle.disabled = true;
+    try {
+      if (!reports.getLayers().length) {
+        const response = await fetch("/demo/reports");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        for (const incident of data.reports) {
+          const popup = document.createElement("div");
+          popup.textContent = incident.location + " · " + incident.date +
+            " · Media-reported fatal crash. Approximate location. No risk estimate.";
+          const attribution = document.createElement("a");
+          attribution.href = "https://doi.org/10.17632/bc5sv6wnd9.7";
+          attribution.target = "_blank";
+          attribution.rel = "noopener";
+          attribution.textContent = " Ashutosh & Chand · v7 · CC BY 4.0";
+          popup.append(attribution);
+          L.circleMarker([incident.latitude,incident.longitude], {
+            radius:6,color:"white",weight:1.5,fillColor:"#722e98",fillOpacity:.9
+          }).bindPopup(popup).addTo(reports);
+        }
+      }
+      reports.addTo(viewer);
+      reportToggle.textContent = "Hide 53 media reports";
+      reportToggle.setAttribute("aria-pressed","true");
+      viewer.fitBounds(reports.getBounds(),{padding:[32,48],animate:false});
+      citation.open = true;
+    } catch {
+      reportToggle.textContent = "Reports unavailable · Retry";
+    } finally { reportToggle.disabled = false; }
+  };
+  const modes = {driving:"Car",walking:"Walk",bicycling:"Cycle",two_wheeler:"Moto",transit:"Transit",best:"Demo"};
+  const tabs = [...document.querySelectorAll(".mode-tab")];
+  tabs.forEach((tab,i) => {
+    const mode = tab.dataset.mode;
+    if (["two_wheeler","transit","best"].includes(mode)) tab.classList.add("preview-mode");
+    tab.querySelector(".mode-label").textContent = modes[mode];
+    tab.title = modes[mode] + (["driving","walking","bicycling"].includes(mode) ? " · OSRM" : " · Synthetic preview only");
+    tab.setAttribute("aria-label",tab.title);
+    tab.onkeydown = e => {
+      if (!["ArrowRight","ArrowLeft"].includes(e.key)) return;
+      e.preventDefault();
+      const next = tabs[(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length];
+      next.focus();
+      next.click();
+    };
+  });
+  function busy(loading) {
+    search.disabled = loading;
+    search.textContent = loading ? "Finding routes…" : "Find routes";
+    list.setAttribute("aria-busy", String(loading));
+  }
+  function matches(value) {
+    const query = value.trim().toLowerCase();
+    return Object.keys(places).filter(name => name.split(",")[0].toLowerCase().includes(query));
+  }
+  fields.forEach((field,i) => {
+    field.maxLength = 190;
+    field.setAttribute("aria-label",i ? "Destination" : "Starting location");
+    field.setAttribute("aria-describedby","feedback");
+    const box = byId(field.getAttribute("aria-controls"));
+    let index = -1;
+    function close() {
+      index = -1;
+      box.style.display = "none";
+      field.setAttribute("aria-expanded","false");
+      field.removeAttribute("aria-activedescendant");
+    }
+    function choose(value) {
+      field.value = value;
+      close();
+      reset();
+      if (fields.every(f=>Object.hasOwn(places,f.value))) runSearch();
+      else fields[1-i].focus();
+    }
+    function suggest() {
+      close();
+      const choices = matches(resolvePoint(field.value) ? "" : field.value);
+      box.replaceChildren();
+      if (!choices.length) {
+        if (!resolvePoint(field.value)) feedback.textContent = "Press Enter or Find routes to search for a public place.";
+        return;
+      }
+      choices.forEach((name,n) => {
+        const row = document.createElement("div");
+        row.className = "place-item";
+        row.id = box.id+"-"+n;
+        row.setAttribute("role","option");
+        row.textContent = name;
+        row.onmousedown = e => e.preventDefault();
+        row.onclick = () => choose(name);
+        box.append(row);
+      });
+      field.setAttribute("aria-expanded","true");
+      box.style.display = "flex";
+    }
+    field.onfocus = () => { field.select(); suggest(); };
+    field.oninput = () => { reset(); suggest(); };
+    field.onblur = close;
+    field.onclick = () => { if (box.style.display === "none") suggest(); };
+    field.onkeydown = e => {
+      if (e.key === "Escape") return close();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (index >= 0) return choose(box.children[index].textContent);
+        close();
+        return runSearch();
+      }
+      if (!["ArrowUp","ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      if (box.style.display === "none") suggest();
+      const count = box.childElementCount;
+      if (!count) return;
+      index = index < 0 ? (e.key==="ArrowDown"?0:count-1) : (index+count+(e.key==="ArrowDown"?1:-1))%count;
+      [...box.children].forEach((row,n)=>row.setAttribute("aria-selected",String(n===index)));
+      field.setAttribute("aria-activedescendant",box.children[index].id);
+      box.children[index].scrollIntoView({block:"nearest"});
+    };
+  });
+  window.runSearch = async (confirmed = false) => {
+    pick(-1);
+    const names = fields.map(field => {
+      const value = field.value.trim();
+      const exact = Object.keys(places).find(n => n.toLowerCase()===value.toLowerCase()
+        || n.split(",")[0].toLowerCase()===value.toLowerCase());
+      return exact || value;
+    });
+    const points = names.map(resolvePoint);
+    const missing = points.findIndex(p=>!p);
+    if (missing >= 0) {
+      reset();
+      const query = names[missing];
+      if (query.length<3 || query.length>120 || !/\p{L}/u.test(query)) {
+        feedback.textContent = "Enter a public place name or latitude, longitude (for example 19.076, 72.878).";
+        return;
+      }
+      showAction("Send “"+query+"” to Photon for an occasional Mumbai place search? Public places only. Do not send private addresses.",
+        "Search online",()=>lookup(missing,query));
+      return;
+    }
+    if (!points.every(inside) || points[0].every((n,i)=>n===points[1][i])) {
+      reset();
+      feedback.textContent = "Choose distinct points within 18.89–19.275° N, 72.75–73.05° E.";
+      return;
+    }
+    fields.forEach((field,i) => {
+      field.value = names[i];
+      const [lat,lng] = points[i];
+      locationState[i ? "destination" : "origin"] = {lat,lng,name:names[i]};
+    });
+    const custom = names.some(n=>!Object.hasOwn(places,n));
+    if (custom && !["walking","driving","bicycling"].includes(currentTravelMode)) {
+      reset();
+      feedback.textContent = "For custom locations, choose Car, Walk or Cycle.";
+      return;
+    }
+    if (custom && confirmed !== true) {
+      reset();
+      showAction("Send both coordinates to FOSSGIS OSRM for this "+modes[currentTravelMode].toLowerCase()+
+        " route? The provider may log requests. Use public locations only. Travel times exclude live traffic.",
+        "Allow and route",()=>runSearch(true));
+      return;
+    }
+    reset("Finding routes…");
+    busy(true);
+    const request = version;
+    const params = custom ? null : new URLSearchParams({origin:names[0], destination:names[1], mode:currentTravelMode,online:true});
+    try {
+      const response = custom
+        ? await post("/demo/route",{origin:points[0],destination:points[1],mode:currentTravelMode})
+        : await fetch("/demo/compare?" + params, {signal:AbortSignal.timeout(12000)});
+      if (request !== version) return;
+      if (response.status === 422) {
+        feedback.textContent = "Check the bounds and choose points at least 10 metres apart.";
+        list.textContent = "No route selected.";
+        return;
+      }
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (request !== version) return;
+      if (!data.routes.length) {
+        feedback.textContent = data.source==="busy" ? "Routing busy. Try again shortly." : "No road route available. Try a nearby point or a saved car preset.";
+        list.textContent = "No route available.";
+        return;
+      }
+      status.textContent = "Local demo";
+      synthetic = data.synthetic;
+      lines = data.routes;
+      selected = 0;
+      const source = {synthetic:"Synthetic",saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
+      routeLabel = synthetic ? "Synthetic line " : modes[currentTravelMode] + " route ";
+      draw(true);
+      byId("route-count-label").textContent = source + " · Risk unknown";
+      if (synthetic) {
+        feedback.textContent = ({busy:"Provider busy. Please retry shortly.",unavailable:"Routing unavailable.",preview:"Mode unavailable."})[data.fallback] + " Dashed lines are synthetic.";
+      }
+      UI.renderRouteCards(lines.map((r,i) => ({
+        ...r, route_index:i, summary:routeLabel+r.name, distance_m:r.distance_m,
+        travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
+        is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
+        reason:`${r.samples} samples across ${r.cells} H3 cells. No crash lookup loaded. ${synthetic ? "Synthetic geometry only. No provider route for this selection." : source + " geometry © OpenStreetMap contributors, ODbL. No live traffic."}`
+      })), i => { selected = i; draw(); });
+      list.querySelectorAll(".route-card").forEach((card,i) => {
+        const title = card.querySelector(".route-summary");
+        const action = document.createElement("button");
+        action.className = title.className;
+        action.textContent = title.textContent;
+        action.setAttribute("aria-pressed",String(i===0));
+        title.replaceWith(action);
+        const why = card.querySelector(".btn-why-toggle");
+        why.querySelector("span").textContent = "About this route";
+        why.title = "Show route source and coverage";
+        why.setAttribute("aria-expanded","false");
+        why.setAttribute("aria-controls","why-"+i);
+        why.addEventListener("click",()=>why.setAttribute("aria-expanded",String(why.classList.contains("open"))));
+        card.querySelector(".risk-score-display").textContent = "No crash coverage";
+        card.addEventListener("click", () => {
+          list.querySelectorAll(".route-summary").forEach(b=>b.setAttribute("aria-pressed",String(b===action)));
+        });
+      });
+      document.querySelectorAll(".preset-chip").forEach(chip => {
+        chip.setAttribute("aria-pressed",String(chip.textContent.trim().split(" → ").every((n,i)=>names[i].startsWith(n))));
+      });
+      if (request > 1 && !fields.includes(document.activeElement) && !synthetic && !tabs.includes(document.activeElement)) {
+        list.parentElement.scrollIntoView({block:"start"});
+      }
+    } catch {
+      if (request === version) {
+        reset();
+        status.textContent = "Check server";
+        feedback.textContent = "Could not load routes. Check the local server and retry.";
+      }
+    } finally {
+      if (request === version) busy(false);
+    }
+  };
+
+  updateIndicatorPosition();
+  busy(true);
+  fetch("/demo/places").then(r => r.json()).then(data => {
+    places = data;
+    status.textContent = "Local demo";
+    runSearch();
+  }).catch(() => {
+    status.textContent = "Disconnected";
+    feedback.textContent = "Cannot load landmarks. Check npm start and reload.";
+    busy(false);
+  });
+})();

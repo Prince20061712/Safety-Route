@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeRoute | Offline demo</title>
+<style>
+body{margin:5vh auto;padding:0 5%;max-width:880px;background:#f4f6f9;color:#162b42;font:16px/1.5 system-ui}
+header,main{display:flex;align-items:center;justify-content:space-between;gap:20px}
+header{font-weight:750} small{letter-spacing:2px;font-size:12px}
+aside{background:#ffedc3;color:#683c00;padding:14px;margin:24px 0;border-radius:8px}
+h1{font-size:clamp(28px,5vw,44px);letter-spacing:-1.5px;margin:0 0 16px}
+section,figure{flex:1;width:100%;margin:0}
+figure{background:white;border-radius:18px;overflow:hidden;text-align:center;padding-bottom:16px}
+svg{width:100%;display:block;background:radial-gradient(#dbe3ec 1px,transparent 1px) 0 0/16px 16px}
+select,article{border:1px solid #d4dce6;background:white;color:inherit;border-radius:10px;padding:14px;margin:8px 0;width:100%;box-sizing:border-box;font:inherit}
+article{border-left:5px solid var(--line)}
+p,figcaption{color:#475d75;font-size:14px}
+@media(max-width:650px){main{flex-direction:column}svg{height:285px}}
+</style>
+<header>SafeRoute <small>MUMBAI / OFFLINE DEMO</small></header>
+<aside><strong>Synthetic routes · For classroom use only</strong><br>These lines do not follow roads. Do not use for navigation or safety decisions.</aside>
+<h1>Compare sample routes</h1>
+<main>
+<section>
+<label for="trip">Example journey</label>
+<select id="trip">
+<option value="bandra">Bandra → Andheri</option>
+<option value="dadar">Dadar → Kurla</option>
+</select>
+<div id="results" aria-live="polite">Loading…</div>
+<p>Distances measure the drawn lines. Each line is sampled at intervals of up to 100 m and grouped into H3 cells at resolution 8.</p>
+<p>No crash lookup is loaded. Zero coverage means no evidence about risk.</p>
+</section>
+<figure><svg viewBox="0 0 360 360" role="img" aria-label="Synthetic journey diagram"></svg>
+<figcaption>Schematic only · Blue A / Purple B</figcaption></figure>
+</main>
+<script>
+const trip = document.querySelector('select')
+const results = document.querySelector('#results')
+const diagram = document.querySelector('svg')
+async function compare() {
+  trip.disabled = true
+  diagram.replaceChildren()
+  try {
+    const response = await fetch('/demo/routes?trip=' + trip.value)
+    if (!response.ok) throw Error()
+    const data = await response.json()
+    const colors = ['#195ccd','#9137b3']
+    const [start,,,end] = data.routes[0].vertices
+    const project = ([lat, lon]) => [
+      180 + (lon - (start[1]+end[1])/2)*3500,
+      310 - (lat-start[0])*260/(end[0]-start[0])
+    ]
+    results.innerHTML = data.routes.map((r,i) => {
+      const points = r.vertices.map(project).join(' ')
+      diagram.innerHTML += `<polyline points="${points}" stroke="${colors[i]}"
+        fill="none" stroke-width="6" stroke-linejoin="round"/>`
+      return `<article style="--line:${colors[i]}"><strong>Line ${r.name} · ${r.km} km</strong>
+        <br>${r.samples} samples · ${r.cells} cells
+        <br>Risk unknown · ${100*r.data_coverage}% coverage</article>`
+    }).join('')
+    for (const [point,label,dy] of [[start,data.origin,28],[end,data.destination,-18]]) {
+      const [x,y] = project(point)
+      diagram.innerHTML += `<circle cx="${x}" cy="${y}" r="7" fill="#162b42"/>
+        <text x="${x}" y="${y+dy}" text-anchor="middle" font-weight="bold">${label}</text>`
+    }
+  } catch {
+    results.textContent = 'Could not load examples. Check the local server and reload.'
+  } finally {
+    trip.disabled = false
+  }
+}
+trip.onchange = compare
+compare()
+</script>
+</html>
