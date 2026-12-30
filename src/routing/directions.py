@@ -13,7 +13,6 @@ import googlemaps
 from src.routing.transit_router import generate_transit_routes
 from src.utils.logger import get_logger
 
-load_dotenv()
 logger = get_logger(__name__)
 
 
@@ -247,6 +246,8 @@ def get_routes(
     Returns:
         List of route dictionaries containing polyline, duration_sec, distance_m, summary, warnings.
     """
+    if not api_key:
+        load_dotenv()
     key = api_key or os.getenv("GOOGLE_MAPS_API_KEY")
 
     supported_modes = {"driving", "two_wheeler", "transit", "walking", "bicycling"}
