@@ -1,0 +1,20 @@
+FROM python:3.10-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements-demo.txt ./
+RUN pip install --no-cache-dir -r requirements-demo.txt
+COPY api/__init__.py api/demo.py api/public_routes.py api/place_search.py api/road_examples.json api/media_reports.json api/
+COPY api/schemas/ api/schemas/
+COPY src/__init__.py src/
+COPY src/utils/ src/utils/
+COPY src/routing/ src/routing/
+COPY frontend/js/ frontend/js/
+COPY frontend/css/ frontend/css/
+COPY frontend/vendor/ frontend/vendor/
+COPY frontend/demo.html frontend/
+RUN --mount=type=bind,source=frontend/index.html,target=/tmp/original.html sed '/maps.googleapis.com/d' /tmp/original.html > frontend/index.html
+COPY tests/__init__.py tests/conftest.py tests/test_demo.py tests/test_routing.py tests/
+RUN mkdir -p reports && python -m pytest tests -q
+EXPOSE 5500
+USER 65534
+CMD ["uvicorn", "api.demo:app", "--host", "0.0.0.0", "--port", "5500"]

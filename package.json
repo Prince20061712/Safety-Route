@@ -1,15 +1,16 @@
 {
   "name": "safety-route",
   "version": "2.0.0",
-  "description": "SafeRoute — Historical Accident Risk Navigator",
+  "description": "SafeRoute \u2014 Historical Accident Risk Navigator",
   "scripts": {
-    "dev": "bash -c 'trap \"kill 0\" EXIT; (.venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload & python3 -m http.server 5500 --directory frontend & wait)'",
+    "dev": ".venv/bin/uvicorn api.demo:app --host 127.0.0.1 --port 5500",
     "api": ".venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload",
-    "frontend": "python3 -m http.server 5500 --directory frontend",
-    "start": "bash -c 'trap \"kill 0\" EXIT; (.venv/bin/uvicorn api.main:app --host 0.0.0.0 --port 8001 --reload & python3 -m http.server 5500 --directory frontend & wait)'",
+    "frontend": ".venv/bin/uvicorn api.demo:app --host 127.0.0.1 --port 5500",
+    "start": ".venv/bin/uvicorn api.demo:app --host 127.0.0.1 --port 5500",
     "test": ".venv/bin/pytest tests/ -v",
     "docker:build": "docker build -t safety-route:latest .",
-    "docker:up": "docker compose up"
+    "docker:up": "docker compose up",
+    "test:demo": ".venv/bin/python -m pytest tests/test_demo.py tests/test_routing.py -q"
   },
   "keywords": [
     "safety-route",
