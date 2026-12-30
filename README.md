@@ -1,4 +1,96 @@
-# SafeRoute — Historical Accident Risk Navigator
+# SafeRoute — Mumbai classroom demo
+
+**Educational road explorer with a separate historical reports layer. Do not use for navigation or safety decisions.**
+The original 1,500 records are synthetic. Stored PR-AUC and top-10 recall are both zero.
+The trained Mumbai lookup is absent. No model is trained or loaded here.
+
+From the project root with npm, uv and Python 3.10 installed, on macOS or Linux:
+
+```bash
+# First setup only, in a checkout without .venv
+uv --no-cache venv --python 3.10 --offline .venv
+uv --no-cache pip install -r requirements-demo.txt
+# Repeat as needed
+npm run test:demo
+npm start
+```
+
+Open http://127.0.0.1:5500/ for the original frontend/index.html and CSS.
+Choose a corridor, swap endpoints, click Find routes and select a route card.
+The server omits Google scripts and fonts and adds js/offline.js for this local session.
+Use the eight labeled landmarks, enter latitude and longitude, or pick any point
+in the supported rectangle (18.89–19.275 N, 72.75–73.05 E). This covers only part of MMR.
+GPS is disabled.
+
+For public place names, enter the name and press Enter or Find routes, then choose
+**Search online** and select a result. Repeat for the other field as needed.
+Only local presets appear as you type. Explicit searches send that one query to
+[Photon by komoot](https://github.com/komoot/photon) using its public demo service.
+Use it only for very occasional classroom searches. This single-process app limits
+search to one request per two seconds, caches successful responses in memory for
+one hour, and filters results to the project rectangle. No bulk search, background
+queries or external autocomplete. If unavailable, use coordinates or a map pick.
+
+**Privacy:** use public places only. Do not enter a private address. For custom endpoints,
+**Allow and route** sends the coordinate pair to FOSSGIS OSRM. Provider logs may
+retain requests. No label is submitted to OSRM. Selecting map areas loads OSM tiles
+for that view. The local server does not persist custom searches or coordinates on disk.
+In Driving, the four presets in both directions use local OSRM snapshots from
+[FOSSGIS](https://routing.openstreetmap.de/about.html) with distances from the router.
+Bandra → Juhu B includes a waypoint at 19.0800, 72.8400. Other car pairs and walking or cycling requests
+use the public FOSSGIS OSRM server for public points. This local single-worker
+demo limits requests to one every 1.2 seconds and caches successful responses in memory
+for one hour. The provider may log those public landmark coordinates. Do not run
+automated queries or multiple instances against the public service.
+Preset combinations without a provider route show explicitly labeled dashed synthetic lines.
+Custom requests return an error instead of inventing an alternative. Drag or zoom the map and click a card to highlight it.
+Leaflet 1.9.4 is bundled under frontend/vendor/leaflet with its license.
+Map and route data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+Online street tiles use normal browser caching under the [tile policy](https://operations.osmfoundation.org/policies/tiles/).
+Visible map areas are requested directly from OSM. No bulk download or prefetch.
+Without tiles the interactive overlays remain on a grid. Saved driving presets work offline.
+The separate two-journey illustration is optional at /demo. Stop with Ctrl+C.
+The installation needs internet. Runtime needs no key, .env, Google service or map tiles.
+The Google SDK is an import dependency of the original routing package.
+Both npm run dev and npm run frontend also start the same single local server.
+
+Synthetic examples use hand-drawn alternatives. Their lengths are sums of Haversine distances
+between sampled points. The existing aggregator sees an empty lookup. The demo
+exposes zero coverage and null risk, suppressing the legacy numeric zero.
+Route cards use OSRM distances and estimated travel durations rounded to minutes.
+These estimates exclude live traffic. Six forward preset alternatives have saved OSRM
+durations matched by exact route coordinates and distance. Return snapshots without
+duration and all synthetic previews show unavailable. No crash prediction or safety ranking.
+
+Use the Crash reports button to explore 53 media reports independently of route scoring.
+See [data provenance, official comparisons and reproduction](docs/mumbai-media-reports.md).
+GET /health reports demo mode and unloaded model/lookup status. GET /demo/places lists
+supported landmarks. GET /demo/compare accepts origin, destination and mode. Online
+requests are disabled unless online=true, as used by the local interface.
+POST /demo/search and POST /demo/route require explicit consent for a public query
+or custom endpoints respectively. GET /demo/reports serves the attributed historical subset.
+
+### Docker alternative
+
+Use the dedicated demo image. The build runs the same targeted tests. Stop any
+other server on this port first or choose a different host port.
+
+```sh
+docker build -f Dockerfile.demo -t saferoute-classroom:local .
+docker run --rm -p 127.0.0.1:5500:5500 saferoute-classroom:local
+```
+
+The legacy Compose file, full ML environment and Google backend are separate.
+This demo does not load pickles, historical lookup files, Google services or .env.
+
+Credit the existing SafeRoute contributors for the routing and spatial utilities.
+The offline API, UI adapter, standalone demo, startup changes, tests and documentation were developed
+with OpenAI Codex assistance. Describe each student's own work separately.
+
+## Legacy implementation notes (unverified)
+
+The following describes the intended full system and separate setup. Its calibration
+and performance claims have not been established. Skip these steps for the demo.
 
 SafeRoute evaluates driving routes between two locations using machine learning to compute a **historical accident-risk score** for each alternative corridor, visualizing the tradeoff between travel time (ETA) and historical accident exposure.
 
