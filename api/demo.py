@@ -1,0 +1,160 @@
+"""Loopback classroom demo. Local route examples with optional OSM tiles."""
+import json
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, HTMLResponse
+
+from pydantic import BaseModel, Field
+from api.place_search import in_bounds, search_public
+from api.public_routes import PROFILES, road_routes
+from src.routing import aggregate_route_risk, resample_points
+from src.utils import haversine, point_to_h3
+
+app = FastAPI(title="SafeRoute • Mumbai classroom demo", docs_url=None, redoc_url=None)
+
+# Approximate endpoints and hand-drawn connecting lines, unrelated to road geometry.
+TRIPS = {
+    "bandra": ("Bandra", (19.055, 72.840), "Andheri", (19.119, 72.847)),
+    "dadar": ("Dadar", (19.018, 72.844), "Kurla", (19.073, 72.880)),
+}
+
+
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
+for folder in ("css", "js", "vendor"):
+    app.mount("/" + folder, StaticFiles(directory=FRONTEND / folder))
+
+PLACES = {
+    "Bandra West, Mumbai": (19.0596, 72.8295),
+    "Juhu Beach, Mumbai": (19.0988, 72.8264),
+    "BKC, Mumbai": (19.0657, 72.8685),
+    "Powai Hiranandani, Mumbai": (19.1176, 72.9060),
+    "CST Station, Mumbai": (18.9402, 72.8356),
+    "Dadar TT Circle, Mumbai": (19.0178, 72.8478),
+    "Andheri West, Mumbai": (19.1197, 72.8464),
+    "Borivali West, Mumbai": (19.2307, 72.8567),
+}
+
+
+@app.get("/")
+@app.get("/index.html")
+def home():
+    # Preserve the original page on disk. Omit hosted fonts and the SDK locally.
+    page = "\n".join(line for line in (FRONTEND / "index.html").read_text().splitlines()
+                     if "https://" not in line)
+    page = page.replace("</head>", '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">'
+                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css"></head>')
+    page = page.replace("</body>", '<script src="/js/offline.js"></script></body>')
+    return HTMLResponse(page, headers={
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
+                                   "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+    })
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "region": "mumbai_mmr", "mode": "demo",
+            "risk_lookup_loaded": False, "model_loaded": False, "risk_level": "unknown"}
+
+
+@app.get("/demo/places")
+def places():
+    return PLACES
+
+
+ROADS = json.loads(Path(__file__).with_name("road_examples.json").read_text())["routes"]
+
+
+@app.get("/demo/compare")
+def compare(origin: str, destination: str, mode: str = "driving", online: bool = False):
+    if origin not in PLACES or destination not in PLACES or origin == destination:
+        raise HTTPException(422, "Choose two different demo locations.")
+    roads = ROADS.get(f"{origin}|{destination}") if mode == "driving" else None
+    source = "saved"
+    if not roads and online and mode in PROFILES:
+        roads, source = road_routes(PLACES[origin], PLACES[destination], mode)
+    if roads:
+        return {"synthetic": False, "source": source, "origin": origin, "destination": destination,
+                "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
+                           for i, r in enumerate(roads)]}
+    result = build_routes(origin, PLACES[origin], destination, PLACES[destination])
+    result["source"] = "synthetic"
+    result["fallback"] = source if source != "saved" else "preview"
+    return result
+
+
+@app.get("/demo")
+def standalone():
+    return FileResponse(Path(__file__).resolve().parents[1] / "frontend/demo.html")
+
+
+@app.get("/demo/routes")
+def routes(trip: Literal["bandra", "dadar"] = "bandra"):
+    return build_routes(*TRIPS[trip])
+
+
+def build_routes(origin, start, destination, end):
+    alternatives = []
+    for name, offset in [("A", -0.012), ("B", 0.019)]:
+        vertices = [start]
+        for t in (0.3, 0.7):
+            vertices.append((start[0] + t * (end[0] - start[0]),
+                             start[1] + t * (end[1] - start[1]) + offset))
+        vertices.append(end)
+        distance = sum(haversine(*a, *b) for a, b in zip(vertices, vertices[1:]))
+        alternatives.append(describe(name, vertices, distance))
+    return {"synthetic": True, "origin": origin, "destination": destination,
+            "routes": alternatives}
+
+
+def describe(name, vertices, meters, duration=None):
+    points = resample_points(vertices, spacing_m=100)
+    result = aggregate_route_risk(points, lookup={}, config={}, resolution=8)
+    return {
+        "name": name, "vertices": vertices, "distance_m": meters,
+        "km": round(meters / 1000, 2), "eta_sec": duration,
+        "samples": len(points),
+        "cells": len({point_to_h3(*p, resolution=8) for p in points}),
+        "data_coverage": result["data_coverage"],
+        "risk_score": None, "risk_level": "unknown",
+    }
+
+
+@app.get("/demo/reports")
+def reports():
+    return FileResponse(Path(__file__).with_name("media_reports.json"))
+
+
+class PublicSearch(BaseModel):
+    query: str = Field(min_length=3, max_length=120)
+    consent: Literal[True]
+
+
+class CustomRoute(BaseModel):
+    origin: tuple[float, float]
+    destination: tuple[float, float]
+    mode: Literal["driving", "walking", "bicycling"]
+    consent: Literal[True]
+
+
+@app.post("/demo/search")
+def search(body: PublicSearch):
+    query = " ".join(body.query.split())
+    if len(query) < 3 or not any(ch.isalpha() for ch in query):
+        raise HTTPException(422, "Enter a public place name.")
+    results, status = search_public(query)
+    return {"results": results, "provider": "Photon", "status": status}
+
+
+@app.post("/demo/route")
+def custom_route(body: CustomRoute):
+    if not all(in_bounds(*p) for p in (body.origin, body.destination)):
+        raise HTTPException(422, "Outside project bounds.")
+    if haversine(*body.origin, *body.destination) < 10:
+        raise HTTPException(422, "Select distinct points at least ten metres apart.")
+    roads, source = road_routes(body.origin, body.destination, body.mode)
+    return {"source": source, "synthetic": False,
+            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
+                       for i, r in enumerate(roads)]}
