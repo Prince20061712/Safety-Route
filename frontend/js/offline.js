@@ -23,7 +23,23 @@ function reportsOnSelection(mode) {
   return mode === "all" ? "all" : "nearby";
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = {nearbyReports, reportsOnSelection};
+// Dimensions are relative to the map pane, which may be narrower than the viewport.
+function reportTipLayout(width, height, x, y, tipHeight) {
+  // Keep a gutter for the map zoom buttons when the pane is narrow.
+  const right = width >= 290 && width < 440 ? 60 : 10;
+  const w = Math.min(264, Math.max(0, width-10-right));
+  const left = Math.max(10, Math.min(width-w-right, x-w/2));
+  const above = y-38-tipHeight;
+  const below = y+6;
+  const room = height-tipHeight;
+  const topLimit = room >= 145 ? 55 : 10;
+  const bottomLimit = room >= 145 ? room-85 : Math.max(10,room-10);
+  const flip = above < topLimit && below <= bottomLimit+36;
+  const top = Math.max(topLimit, Math.min(bottomLimit, flip ? below : above));
+  return {width:w, dx:left+w/2-x, dy:top-(flip ? below : above), flip};
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = {nearbyReports, reportsOnSelection, reportTipLayout};
 
 if (typeof document !== "undefined") (() => {
   const byId = id => document.getElementById(id);
@@ -507,7 +523,7 @@ if (typeof document !== "undefined") (() => {
   panel.append(citation);
   const reportMarkers = new Map();
   let loadingReports;
-  function incidentText(item) {
+  function incidentFields(item) {
     const type = {
       "Hit and Run":"Hit-and-run", "Hit From Side":"Side impact",
       "Hit From Back":"Rear-end collision", "Head On Collision":"Head-on collision",
@@ -516,7 +532,11 @@ if (typeof document !== "undefined") (() => {
     }[item.collision_type?.trim()];
     const date = item.date && new Date(item.date+"T00:00:00Z").toLocaleDateString("en-GB",
       {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-    return [date, item.severity === "fatal" && "Fatal crash", type || "Collision type unspecified"].filter(Boolean).join(" · ");
+    return {date, severity:item.severity === "fatal" && "Fatal crash", type:type || "Collision type unspecified"};
+  }
+  function incidentText(item) {
+    const {date,severity,type} = incidentFields(item);
+    return [date,severity,type].filter(Boolean).join(" · ");
   }
   function loadReports() {
     if (!loadingReports) loadingReports = fetch("/demo/reports").then(async response=>{
@@ -572,6 +592,22 @@ if (typeof document !== "undefined") (() => {
   const locationOf = r => [r.latitude,r.longitude];
   const describeReport = r => (r.location || "Location unspecified")+" · "+incidentText(r);
 
+  function fitReportTip(marker) {
+    const tip = marker.getTooltip();
+    const el = tip.getElement();
+    if (!el || !marker.isTooltipOpen()) return;
+    const {x,y} = viewer.latLngToContainerPoint(marker.getLatLng());
+    const {x:width,y:height} = viewer.getSize();
+    el.style.setProperty("--tip-width", reportTipLayout(width,height,x,y,0).width+"px");
+    const layout = reportTipLayout(width,height,x,y,el.offsetHeight);
+    tip.options.direction = layout.flip ? "bottom" : "top";
+    tip.options.offset = L.point(layout.dx,layout.dy+(layout.flip ? 32 : 0));
+    el.style.setProperty("--tip-arrow", -layout.dx+"px");
+    tip.update();
+  }
+  viewer.on("resize moveend",()=>{
+    for (const marker of reports.getLayers()) if (marker.isTooltipOpen()) fitReportTip(marker);
+  });
   function paintReports() {
     reports.clearLayers();
     reportMarkers.clear();
@@ -602,7 +638,17 @@ if (typeof document !== "undefined") (() => {
         icon.append(count);
       }
       const hint = document.createElement("div");
-      hint.textContent = "News report · "+describeReport(first)+
+      const {date,severity,type} = incidentFields(first);
+      const title = document.createElement("strong");
+      title.textContent = first.location || "Location unspecified";
+      const meta = document.createElement("div");
+      meta.textContent = [date,severity].filter(Boolean).join(" · ");
+      const description = document.createElement("div");
+      description.textContent = type;
+      const source = document.createElement("small");
+      source.textContent = items.length>1 ? items.length+" nearby news reports · Open for details" : "News report · Approximate location";
+      hint.append(title,meta,description,source);
+      const accessibleName = "News report · "+describeReport(first)+
         (items.length>1 ? " · "+(items.length-1)+" more nearby. Open for details." : "");
       const marker = L.marker(locationOf(first),{
         icon:L.divIcon({html:icon,className:"crash-pin",iconSize:[36,36],iconAnchor:[18,35],
@@ -623,12 +669,18 @@ if (typeof document !== "undefined") (() => {
       attribution.rel = "noopener";
       attribution.textContent = "Ashutosh & Chand · v7 · CC BY 4.0";
       popup.append(attribution);
-      marker.bindTooltip(hint,{direction:"top",className:"crash-tip"})
-        .bindPopup(popup,{maxHeight:180,maxWidth:235})
+      marker.bindTooltip(hint,{direction:"top",className:"crash-tip",opacity:1})
+        .on("tooltipopen",()=>{
+          if (marker.isPopupOpen()) return marker.closeTooltip();
+          viewer.closePopup();
+          fitReportTip(marker);
+        })
+        .bindPopup(popup,{maxHeight:Math.max(80,Math.min(180,map.clientHeight-105)),
+          maxWidth:Math.max(100,Math.min(235,map.clientWidth-64)),autoPanPadding:L.point(10,10)})
         .on("popupopen",()=>marker.closeTooltip())
         .on("add",()=>{
           const el = marker.getElement();
-          el.setAttribute("aria-label",hint.textContent);
+          el.setAttribute("aria-label",accessibleName);
           el.setAttribute("aria-haspopup","dialog");
           el.addEventListener("keydown",event=>{
             if (event.key===" " || event.key==="Enter") {

@@ -181,4 +181,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .crash-pin span {display:grid;place-items:center;filter:drop-shadow(0 1px 2px #35104680)}
 .crash-pin b {position:absolute;right:-4px;top:0;background:white;color:#561478;font:700 12px/18px var(--font-sans);border-radius:10px;min-width:18px;text-align:center;border:1px solid #68218d}
 .crash-pin:focus-visible {outline:3px solid #151a30;outline-offset:2px;border-radius:6px}
-.leaflet-tooltip.crash-tip {max-width:min(245px,65vw);white-space:normal;color:#421656;font:600 13px/1.45 var(--font-sans);padding:8px 10px}
+#map .leaflet-tooltip.crash-tip {
+  box-sizing:border-box;width:min(264px,var(--tip-width,calc(100vw - 20px)));
+  min-width:min(220px,var(--tip-width,calc(100vw - 20px)));max-width:264px;
+  white-space:normal;word-break:normal;overflow-wrap:break-word;
+  padding:10px 12px;border-radius:12px;color:#30233c;background:#fff;
+  font:500 14px/1.4 var(--font-sans);box-shadow:0 3px 14px #2411323b;
+}
+#map .crash-tip::before {left:clamp(12px,calc(50% + var(--tip-arrow,0px)),100% - 12px)}
+#map .crash-tip strong {display:block;color:#561578;font-size:16px;line-height:1.25;margin-bottom:4px}
+#map .crash-tip small {display:block;font-size:12px;color:#533b64;border-top:1px solid #e1d8e8;margin-top:6px;padding-top:5px}

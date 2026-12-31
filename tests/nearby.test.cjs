@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {nearbyReports} = require("../frontend/js/offline.js");
+const {nearbyReports,reportTipLayout} = require("../frontend/js/offline.js");
 const {routes} = require("../api/road_examples.json");
 const {reports} = require("../api/media_reports.json");
 
@@ -34,4 +34,28 @@ test("reselecting Andheri–Borivali C restores seven nearby reports after Hide"
   assert.equal(reportsOnSelection("nearby"), "nearby");
   assert.equal(reportsOnSelection("all"), "all");
   assert.equal(nearbyReports(route.vertices,reports).length, 7);
+});
+
+test("report tips stay inside desktop and narrow maps and flip near the top", () => {
+  for (const width of [240,320,390,800]) {
+    for (const x of [4,width/2,width-4]) {
+      for (const y of [12,140,280]) {
+        const tip = reportTipLayout(width,300,x,y,120);
+        const left = x + tip.dx - tip.width/2;
+        const top = (tip.flip ? y+6 : y-38-120) + tip.dy;
+        assert.ok(tip.width>=220 && tip.width<=264);
+        assert.ok(left>=10 && left+tip.width<=width-10);
+        assert.ok(top>=10 && top+120<=290);
+        if (y===12) assert.ok(tip.flip);
+      }
+    }
+  }
+});
+
+test("a narrow report tip clears the map zoom buttons and bottom controls", () => {
+  const tip = reportTipLayout(300,300,280,110,130);
+  const right = 280+tip.dx+tip.width/2;
+  const top = (tip.flip ? 116 : 110-38-130)+tip.dy;
+  assert.ok(right<=240 && tip.width>=220);
+  assert.ok(top>=55 && top+130<=215);
 });
