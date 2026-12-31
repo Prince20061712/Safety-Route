@@ -30,3 +30,12 @@ api/*
 !models_store/mumbai_mmr/synthetic_demo/
 !models_store/mumbai_mmr/synthetic_demo/lookup.json
 !models_store/mumbai_mmr/synthetic_demo/metrics.json
+!data/
+data/*
+!data/india/
+data/india/*
+!data/india/mumbai/
+data/india/mumbai/*
+!data/india/mumbai/raw/
+data/india/mumbai/raw/*
+!data/india/mumbai/raw/sample_accidents_mumbai.csv

@@ -148,13 +148,78 @@ if (typeof document !== "undefined") (() => {
       if (request === version) feedback.textContent = "Search failed. Pick a map point or enter coordinates.";
     }
   }
+  const routeColors = ["#164dc1","#ab3c04","#00675b"];
+  const minutes = line => line.eta_sec == null ? "ETA unavailable" : Math.max(1,Math.round(line.eta_sec/60))+" min";
+  const chooseRoute = i => list.querySelector('.route-card[data-index="'+i+'"] .route-summary')?.click();
+
+  function labelPaths() {
+    // Prefer separated stretches instead of stacking labels at shared midpoints.
+    const paths = lines.map(line=>line.vertices.map(p=>viewer.latLngToLayerPoint(p)));
+    const placed = [];
+    paths.forEach((path,i)=>{
+      let best = -Infinity, index = Math.floor(path.length/2);
+      for (let k=1;k<path.length-1;k+=Math.ceil(path.length/80)) {
+        const point = path[k];
+        let gap = Math.min(point.distanceTo(path[0]),point.distanceTo(path.at(-1)),120);
+        paths.forEach((other,j)=>{
+          if (j===i) return;
+          for (let m=1;m<other.length;m++) {
+            gap = Math.min(gap,L.LineUtil.pointToSegmentDistance(point,other[m-1],other[m]));
+          }
+        });
+        const clearance = Math.min(100,...placed.map(p=>point.distanceTo(p)));
+        const score = 2*gap + Math.min(48,clearance) - 15*Math.abs(k/path.length-.5);
+        if (score>best) { best=score; index=k; }
+      }
+      placed.push(path[index]);
+      const line = lines[i];
+      const tag = document.createElement("span");
+      tag.textContent = line.name;
+      tag.style.background = routeColors[i];
+      const icon = L.divIcon({className:"road-pin"+(i===selected?" active":""),html:tag,
+        iconSize:[32,32],iconAnchor:[16,16]});
+      L.marker(line.vertices[index],{icon,title:"Route "+line.name+" · "+minutes(line),riseOnHover:true})
+        .on("click",()=>chooseRoute(i)).addTo(overlay);
+    });
+  }
+
+  function describeCard(card,i,names) {
+    const route = lines[i];
+    card.style.setProperty("--route-color",routeColors[i]);
+    card.classList.add("road-card");
+    const block = document.createElement("div");
+    block.className = "road-directions";
+    const direction = document.createElement("strong");
+    direction.textContent = names.map(name=>name.replace(/, Mumbai$/,"")).join(" → ");
+    block.append(direction);
+    if (route.via) {
+      const via = document.createElement("div");
+      via.textContent = "Via "+route.via;
+      block.append(via);
+    } else {
+      const [a,b] = route.vertices[0], [c,d] = route.vertices.at(-1);
+      const bearing = Math.atan2((d-b)*Math.cos(a*Math.PI/180),c-a);
+      const heading = ["north","northeast","east","southeast","south","southwest","west","northwest"];
+      const text = document.createElement("div");
+      text.textContent = "Overall direction · "+heading[(Math.round(bearing*4/Math.PI)+8)%8];
+      block.append(text);
+    }
+    const fastest = lines.every(r=>r.eta_sec!=null) && route.eta_sec===Math.min(...lines.map(r=>r.eta_sec));
+    const shortest = route.distance_m===lines[0].distance_m;
+    if (lines.length>1 && (shortest || fastest)) {
+      const badge = document.createElement("span");
+      badge.textContent = shortest ? "Shortest distance (of available routes)" : "Fastest estimated time";
+      block.append(badge);
+    }
+    card.querySelector(".route-meta").after(block);
+  }
   let routeLabel = "";
   function draw(fit = false) {
     viewer.closePopup();
     overlay.clearLayers();
     const rail = currentTravelMode === "transit" && lines.length;
     label.textContent = rail ? "Train demo · Dotted walks" : lines.length
-      ? routeLabel + lines[selected].name
+      ? routeLabel + lines[selected].name+" · "+minutes(lines[selected])
       : unavailable() ? modes[currentTravelMode]+" unavailable" : "Mumbai · Select a landmark";
     let active;
     lines.forEach((line,i) => {
@@ -175,12 +240,13 @@ if (typeof document !== "undefined") (() => {
         return;
       }
       const path = L.polyline(line.vertices, {
-        weight:i === selected ? 6 : 5, color:i === selected ? "#2454ce" : "#77839b",
-        opacity:0.95
-      }).on("click", () => document.querySelector(`.route-card[data-index="${i}"]`)?.click()).addTo(overlay);
+        weight:i === selected ? 7 : 5, color:routeColors[i], opacity:1,
+        dashArray:i === selected ? null : i===1 ? "12 5" : "6 5"
+      }).on("click",()=>chooseRoute(i)).addTo(overlay);
       if (i === selected) active = path;
     });
     active?.bringToFront();
+    practiceSummary();
     const visible = new Map(Object.entries(places));
     for (const field of fields) {
       const point = resolvePoint(field.value);
@@ -188,14 +254,14 @@ if (typeof document !== "undefined") (() => {
     }
     for (const [name,point] of visible) {
       const endpoint = fields.findIndex(f => f.value === name);
-      if (rail && endpoint < 0) continue;
+      if (lines.length && endpoint < 0 && picking < 0) continue;
       const marker = L.circleMarker(point, {
         bubblingMouseEvents:false, radius:endpoint < 0 ? 6 : 10, color:"white", weight:2, fillOpacity:1,
         fillColor:endpoint < 0 ? "#536380" : "#ff4757"
       }).addTo(overlay);
       const short = map.clientWidth < 370 ? name.split(/[, ]/)[0] : name.split(",")[0];
       const tooltip = document.createElement("span");
-      tooltip.textContent = rail ? ["A","B"][endpoint] : (endpoint < 0 ? "" : ["A · ","B · "][endpoint]) +
+      tooltip.textContent = rail ? ["A","B"][endpoint] : (endpoint < 0 ? "" : ["Start · ","End · "][endpoint]) +
         (Object.hasOwn(places,name) ? short : (name.includes("(") ? short.slice(0,20) : "Map point"));
       marker.bindTooltip(tooltip,
         {permanent:endpoint >= 0 || picking >= 0, direction:"top",offset:[0,-9]});
@@ -209,6 +275,7 @@ if (typeof document !== "undefined") (() => {
     if (fit && lines.length) {
       viewer.fitBounds(lines.flatMap(r => r.vertices), {paddingTopLeft:[40,Math.min(66,map.clientHeight/4)],paddingBottomRight:[40,Math.min(66,map.clientHeight/4)],maxZoom:15,animate:false});
     }
+    if (!rail && lines.length) labelPaths();
   }
 
   function reset(message = "Choose a place, a map point or a preset.") {
@@ -264,6 +331,78 @@ if (typeof document !== "undefined") (() => {
     <strong hidden>Synthetic-data ML demo — not real crash risk / not for navigation decisions</strong>
     <div aria-live="polite"></div>`;
   list.before(demo);
+  const practice = document.createElement("section");
+  practice.className = "practice-layer";
+  practice.innerHTML = '<label><input type="checkbox"> Simulated accidents (practice data)</label>'+
+    '<div role="status"></div><button type="button" hidden>View all 1,500</button>';
+  demo.before(practice);
+  const practiceToggle = practice.querySelector("input");
+  const practiceStatus = practice.querySelector("div");
+  const overview = practice.querySelector("button");
+  const key = document.createElement("div");
+  key.className = "practice-key";
+  info.append(key);
+  const practicePoints = L.featureGroup();
+  viewer.createPane("simulated").style.zIndex = "390";
+  const renderer = L.canvas({pane:"simulated",padding:.25});
+  let generated = [];
+  function practiceSummary() {
+    if (!practiceToggle.checked || !generated.length) return;
+    const road = currentTravelMode!=="transit" && lines[selected];
+    const count = road ? nearbyReports(road.vertices, generated).length : null;
+    practiceStatus.textContent = "1,500 fictional events from the sample CSV. "+
+      (road ? count+" simulated points within 500 m of route "+road.name+" (straight-line distance). " : "")+
+      "These are neither news reports nor model estimates.";
+    overview.hidden = false;
+    overview.onclick = ()=>{
+      if (overview.dataset.all==="yes" && lines.length) draw(true);
+      else {
+        viewer.fitBounds(practicePoints.getBounds(),{padding:[34,50],animate:false});
+        overview.dataset.all="yes";
+        if (lines.length) overview.textContent = "Return to routes";
+      }
+    };
+    overview.dataset.all="no";
+    overview.textContent = "View all 1,500";
+  }
+  practiceToggle.onchange = async ()=>{
+    if (!practiceToggle.checked) {
+      viewer.removeLayer(practicePoints);
+      key.textContent = practiceStatus.textContent = "";
+      overview.hidden = true;
+      draw(true);
+      return;
+    }
+    practiceToggle.disabled = true;
+    practiceStatus.textContent = "Loading practice data…";
+    try {
+      if (!generated.length) {
+        const response = await fetch("/demo/practice-accidents");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!data.synthetic || data.events.length!==1500 || !data.events.every(e=>e.synthetic)) throw Error();
+        for (const event of data.events) {
+          L.circleMarker([event.latitude,event.longitude],{renderer,radius:4,weight:1,
+            color:"#633900",fillColor:"#ffc04c",fillOpacity:.84,bubblingMouseEvents:false})
+            .bindPopup(()=>{
+              const node = document.createElement("div");
+              node.textContent = "Simulated accident · Practice data only · "+event.location+" · "+
+                event.date+" · "+event.collision_type.replaceAll("_"," ")+" · "+event.severity;
+              return node;
+            }).addTo(practicePoints);
+        }
+        generated = data.events;
+      }
+      practicePoints.addTo(viewer);
+      key.textContent = "● Gold dots · Simulated accidents only";
+      practiceSummary();
+    } catch {
+      practicePoints.clearLayers();
+      generated = [];
+      practiceToggle.checked = false;
+      practiceStatus.textContent = "Practice data unavailable. Select again to retry.";
+    } finally { practiceToggle.disabled = false; }
+  };
   const enable = demo.querySelector("input");
   const output = demo.querySelector("div");
   const warning = demo.querySelector("strong");
@@ -394,7 +533,7 @@ if (typeof document !== "undefined") (() => {
         "No matching crash reports")+" within 500 m · 2022–23";
       const note = document.createElement("p");
       note.textContent = "Straight-line distance to this route. Locations are approximate. News coverage is incomplete and cannot tell us how safe this route is.";
-      if (nearby.length && lines.length > 1) note.textContent += " You can compare the other route’s time and distance.";
+      if (nearby.length && lines.length > 1) note.textContent += " Compare travel time and distance across routes.";
       box.replaceChildren(heading,note);
       for (const {report,meters} of nearby) {
         const button = document.createElement("button");
@@ -447,7 +586,7 @@ if (typeof document !== "undefined") (() => {
         }
       }
       reports.addTo(viewer);
-      reportToggle.textContent = "Hide 53 media reports";
+      reportToggle.textContent = "Hide 53 purple news markers";
       reportToggle.setAttribute("aria-pressed","true");
       viewer.fitBounds(reports.getBounds(),{padding:[32,48],animate:false});
       citation.open = true;
@@ -791,14 +930,15 @@ if (typeof document !== "undefined") (() => {
       const source = {saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
       routeLabel = modes[currentTravelMode] + " route ";
       draw(true);
-      byId("route-count-label").textContent = (data.source==="saved" ? "Saved example" : "Estimated travel time") + " · Safety unknown";
+      byId("route-count-label").textContent = (lines.length<3 ? "Only " : "")+lines.length+
+        " distinct route"+(lines.length===1?"":"s")+(data.source==="saved"?" · Saved":"")+" · Safety unknown";
       showCounts();
       UI.renderRouteCards(lines.map((r,i) => ({
         ...r, route_index:i, summary:routeLabel+r.name, distance_m:r.distance_m,
         travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
         is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
         reason:"Travel times exclude live traffic. News reports cannot establish route safety."
-      })), i => { selected = i; draw(); showCounts(); });
+      })), i => { selected = i; draw(overview.dataset.all==="yes"); showCounts(); });
       list.querySelectorAll(".route-card").forEach((card,i) => {
         const title = card.querySelector(".route-summary");
         const action = document.createElement("button");
@@ -806,6 +946,7 @@ if (typeof document !== "undefined") (() => {
         action.textContent = title.textContent;
         action.setAttribute("aria-pressed",String(i===0));
         title.replaceWith(action);
+        describeCard(card,i,names);
         const why = card.querySelector(".btn-why-toggle");
         why.querySelector("span").textContent = "Technical details";
         byId("why-"+i).textContent = lines[i].samples+" sample points across "+lines[i].cells+

@@ -23,7 +23,7 @@ npm run test:demo
 npm start
 ```
 
-Open http://127.0.0.1:5500/ and enable **Show synthetic ML counts** for Bandra West → Juhu Beach. Switch between car routes A and B.
+Open http://127.0.0.1:5500/ and enable **Show simulated crash counts (classroom demo)** for Bandra West → Juhu Beach. Switch between car routes A, B and C.
 
 ## Method and evaluation
 

@@ -1,4 +1,5 @@
 """Loopback classroom demo. Local route examples with optional OSM tiles."""
+import csv
 import json
 from pathlib import Path
 from typing import Literal
@@ -10,7 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from api.place_search import in_bounds, search_public
 from api.rail import journey
-from api.public_routes import PROFILES, road_routes
+from api.public_routes import PROFILES, road_routes, distinct_roads
 from src.routing import aggregate_route_risk, resample_points
 from src.utils import haversine, point_to_h3
 
@@ -46,8 +47,8 @@ def home():
     page = "\n".join(line for line in (FRONTEND / "index.html").read_text().splitlines()
                      if "https://" not in line)
     page = page.replace("</head>", '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">'
-                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=counts1"></head>')
-    page = page.replace("</body>", '<script src="/js/offline.js?v=counts1"></script></body>')
+                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=paths2"></head>')
+    page = page.replace("</body>", '<script src="/js/offline.js?v=paths2"></script></body>')
     return HTMLResponse(page, headers={
         "Cache-Control": "no-store",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
@@ -87,8 +88,8 @@ def compare(origin: str, destination: str, mode: str = "driving", online: bool =
         roads, source = road_routes(PLACES[origin], PLACES[destination], mode)
     # Never substitute a straight line, another profile or a synthetic fixture.
     return {"synthetic": False, "source": source, "origin": origin, "destination": destination,
-            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
-                       for i, r in enumerate(roads or [])]}
+            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"), r.get("via"))
+                       for i, r in enumerate(distinct_roads(roads or []))]}
 
 
 @app.get("/demo")
@@ -115,11 +116,11 @@ def build_routes(origin, start, destination, end):
             "routes": alternatives}
 
 
-def describe(name, vertices, meters, duration=None):
+def describe(name, vertices, meters, duration=None, via=None):
     points = resample_points(vertices, spacing_m=100)
     result = aggregate_route_risk(points, lookup={}, config={}, resolution=8)
     return {
-        "name": name, "vertices": vertices, "distance_m": meters,
+        "name": name, "via": via, "vertices": vertices, "distance_m": meters,
         "km": round(meters / 1000, 2), "eta_sec": duration,
         "samples": len(points),
         "cells": len({point_to_h3(*p, resolution=8) for p in points}),
@@ -162,7 +163,7 @@ def custom_route(body: CustomRoute):
         raise HTTPException(422, "Select distinct points at least ten metres apart.")
     roads, source = road_routes(body.origin, body.destination, body.mode)
     return {"source": source, "synthetic": False,
-            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
+            "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"), r.get("via"))
                        for i, r in enumerate(roads)]}
 
 
@@ -187,3 +188,22 @@ def synthetic_counts(body: SyntheticPath):
     return {"label": lookup["label"], "synthetic": True, "risk_score": None,
             "period": lookup["period"], "cells": values,
             "model_mae": metrics["model"]["mae"], "baseline_mae": metrics["prior_mean"]["mae"]}
+
+
+@app.get("/demo/practice-accidents")
+def practice_accidents():
+    """Separate opt-in map layer. Never join these generated rows to news reports."""
+    source = FRONTEND.parent / "data/india/mumbai/raw/sample_accidents_mumbai.csv"
+    try:
+        with source.open(encoding="utf-8-sig", newline="") as handle:
+            rows = [
+                dict(synthetic=True, latitude=float(r["latitude"]), longitude=float(r["longitude"]),
+                     date=r["date"], location=r["landmark"], collision_type=r["collision_type"],
+                     severity=r["severity"], id=r["accident_id"])
+                for r in csv.DictReader(handle)
+            ]
+        if len(rows) != 1500 or not all(in_bounds(r["latitude"], r["longitude"]) for r in rows):
+            raise ValueError
+    except (OSError, KeyError, TypeError, ValueError, csv.Error):
+        raise HTTPException(503, "Practice data unavailable") from None
+    return {"synthetic": True, "label": "Simulated accidents (practice data)", "events": rows}

@@ -160,3 +160,20 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .ml-demo summary {cursor:pointer;padding:10px 0;font-weight:600}
 .preset-chip[data-trip] {flex-wrap:wrap;align-content:center;gap:4px;text-align:left}
 .preset-chip small {flex-basis:100%;color:#4b4165;font:500 12px/1.35 var(--font-sans)}
+
+.road-pin span {display:grid;place-items:center;width:32px;height:32px;color:white;border-radius:50%;border:2px solid white;box-shadow:0 1px 5px #16223780;font:750 16px var(--font-sans)}
+.road-pin.active span {outline:2px solid #172337}
+.road-pin:focus-visible {outline:4px solid #ffb900}
+.route-card.road-card {border-left:5px solid var(--route-color);min-width:0}
+.route-card.road-card.selected {border-color:var(--route-color)}
+.road-card .route-summary,.road-card.selected .route-summary::after {color:var(--route-color)}
+.road-directions {display:grid;gap:4px;font:500 14px/1.4 var(--font-sans);color:#45546a;overflow-wrap:anywhere}
+.road-directions span {justify-self:start;background:#eef2fa;padding:4px 8px;border-radius:7px;font-size:13px;font-weight:650;color:var(--route-color)}
+.practice-layer {padding:0 12px;background:#fff;border:1px solid #d2dae6;border-radius:12px;font:500 14px/1.45 var(--font-sans);color:#4d3615}
+.practice-layer label {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:650}
+.practice-layer input {width:19px;height:19px;accent-color:#905000}
+.practice-layer button {min-height:44px;background:transparent;color:#674100;border:none;font-weight:700;cursor:pointer}
+.practice-key:not(:empty) {color:#603600;background:#ffeab3;font-size:12px;padding:3px;border-radius:5px}
+
+.routes-container > .section-title {gap:8px;align-items:center}
+.routes-container .edit-trip {white-space:nowrap}

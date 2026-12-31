@@ -117,7 +117,7 @@ def test_custom_coordinates_and_estimate(monkeypatch):
     get = Mock()
     get.return_value.json.return_value = {"routes": [
         {"distance": 4200, "duration": 735, "geometry": {"coordinates": [[72.83,18.92],[72.82,18.95]]}},
-        {"distance": 4800, "geometry": {"coordinates": [[72.83,18.92],[72.82,18.95]]}}
+        {"distance": 4800, "geometry": {"coordinates": [[72.83,18.92],[72.84,18.94],[72.82,18.95]]}}
     ]}
     monkeypatch.setattr(public_routes.requests,"get",get)
     monkeypatch.setattr(public_routes,"_cache",{})
@@ -144,7 +144,7 @@ def test_custom_coordinates_and_estimate(monkeypatch):
 def test_snapshot_and_fixture_labels():
     params = dict(origin="Bandra West, Mumbai", destination="Juhu Beach, Mumbai")
     saved = client.get("/demo/compare",params=params).json()
-    assert saved["source"] == "saved" and saved["routes"][0]["eta_sec"] == 450.7
+    assert saved["source"] == "saved" and saved["routes"][1]["eta_sec"] == 450.7
 
 
 def test_unsupported_modes_never_route_or_fall_back(monkeypatch):
@@ -218,3 +218,28 @@ def test_synthetic_counts_separate_and_unknown():
     outside = client.post("/demo/synthetic-counts", json={"vertices":[[18.90,72.82],[18.91,72.83]]})
     assert all(r["expected_count"] is None for r in outside.json()["cells"])
     assert client.post("/demo/synthetic-counts",json={"vertices":[]}).status_code == 422
+
+
+def test_distinct_presets_and_simulation_layer():
+    from api.demo import ROADS
+    from api.public_routes import distinct_roads
+    for key, routes in ROADS.items():
+        assert len(distinct_roads(routes)) == len(routes) == 3
+        origin, destination = key.split("|")
+        items = client.get("/demo/compare", params=dict(origin=origin, destination=destination)).json()["routes"]
+        assert [r["name"] for r in items] == ["A", "B", "C"]
+        assert [r["distance_m"] for r in items] == sorted(r["meters"] for r in routes)
+        assert all(r["eta_sec"] > 0 and r["risk_score"] is None for r in items)
+    layer = client.get("/demo/practice-accidents").json()
+    assert layer["synthetic"] and len(layer["events"]) == 1500
+    assert len({e["id"] for e in layer["events"] if e["synthetic"]}) == 1500
+    assert len(client.get("/demo/reports").json()["reports"]) == 53
+
+
+def test_near_identical_routes_are_not_alternatives():
+    from api.public_routes import distinct_roads
+    direct = dict(meters=2100, vertices=[[19, 72.8], [19, 72.82]])
+    near = dict(meters=2110, vertices=[[19, 72.8], [19.0001, 72.81], [19, 72.82]])
+    other = dict(meters=2800, vertices=[[19, 72.8], [19.008, 72.81], [19, 72.82]])
+    assert distinct_roads([near, other, direct, direct]) == [direct, other]
+    assert distinct_roads([]) == []

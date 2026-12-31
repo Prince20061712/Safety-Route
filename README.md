@@ -2,7 +2,7 @@
 
 **Educational road explorer with a separate historical reports layer. Do not use for navigation or safety decisions.**
 The original 1,500 records are synthetic. Stored PR-AUC and top-10 recall are both zero.
-Real risk remains unknown. Select **Show synthetic ML counts** on a road route to explore the separate [XGBoost experiment](docs/synthetic-ml.md). The historical mean performed better on held-out synthetic counts.
+Real risk remains unknown. Select **Show simulated crash counts (classroom demo)** on a road route to explore the separate [XGBoost experiment](docs/synthetic-ml.md). The historical mean performed better on held-out synthetic counts.
 
 ## Start from GitHub Download ZIP
 
@@ -63,7 +63,9 @@ retain requests. No label is submitted to OSRM. Selecting map areas loads OSM ti
 for that view. The local server does not persist custom searches or coordinates on disk.
 In Driving, the four presets in both directions use local OSRM snapshots from
 [FOSSGIS](https://routing.openstreetmap.de/about.html) with distances from the router.
-Bandra → Juhu B includes a waypoint at 19.0800, 72.8400. Other car pairs and walking or cycling requests
+The 24 saved routes include OSRM trips through selected intermediate public road points
+(see via_point in api/road_examples.json). Each direction was routed separately.
+Other car pairs and walking or cycling requests
 use the public FOSSGIS OSRM server for public points. This local single-worker
 demo limits requests to one every 1.2 seconds and caches successful responses in memory
 for one hour. The provider may log those public landmark coordinates. Do not run
@@ -86,9 +88,19 @@ Synthetic examples use hand-drawn alternatives. Their lengths are sums of Havers
 between sampled points. The existing aggregator sees an empty lookup. The demo
 exposes zero coverage and null risk, suppressing the legacy numeric zero.
 Route cards use OSRM distances and estimated travel durations rounded to minutes.
-These estimates exclude live traffic. Six forward preset alternatives have saved OSRM
-durations matched by exact route coordinates and distance. Return snapshots without
-duration show unavailable. No crash prediction or safety ranking.
+These estimates exclude live traffic. Route A is shortest among the displayed choices.
+A different fastest route is flagged when all durations are available. Shared roads
+overlap on the map. Click A, B or C to highlight a route. Live searches request
+[OSRM alternatives](https://project-osrm.org/docs/v5.24.0/api/#route-service)
+once, then show at most three distinct routes. A 40 m grid approximates overlap.
+Each pair must differ by at least 15% of each path’s occupied cells (minimum two)
+outside the other path and its adjacent cells. Small variations may be omitted.
+
+**Simulated accidents (practice data)** loads 1,500 generated CSV rows as gold dots.
+Choose **View all 1,500** to zoom out. Dots can overlap. The selected road summary
+counts generated points within 500 m of its line, separately from the purple
+2022–23 news reports and the optional six-month model estimates. None measure
+individual trip risk. Run `node --test tests/nearby.test.cjs` for the proximity tests.
 
 Use the Crash reports button to explore 53 media reports independently of route scoring.
 See [data provenance, official comparisons and reproduction](docs/mumbai-media-reports.md).

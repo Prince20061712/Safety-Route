@@ -19,7 +19,7 @@ test("only nearby media reports appear, nearest first", () => {
 
 test("saved car previews match the source reports and available alternatives", () => {
   const powai = routes["BKC, Mumbai|Powai Hiranandani, Mumbai"];
-  assert.deepEqual(powai.map(r=>nearbyReports(r.vertices,reports).length),[1,2]);
+  assert.deepEqual(powai.map(r=>nearbyReports(r.vertices,reports).length),[1,2,2]);
   const first = pair=>nearbyReports(routes[pair][0].vertices,reports)[0].report;
   const a = first("Andheri West, Mumbai|Borivali West, Mumbai");
   assert.deepEqual([a.date,a.collision_type],["2023-01-03","Hit From Back"]);
