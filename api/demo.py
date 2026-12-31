@@ -47,8 +47,8 @@ def home():
     page = "\n".join(line for line in (FRONTEND / "index.html").read_text().splitlines()
                      if "https://" not in line)
     page = page.replace("</head>", '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">'
-                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=paths2"></head>')
-    page = page.replace("</body>", '<script src="/js/offline.js?v=paths2"></script></body>')
+                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=icons3"></head>')
+    page = page.replace("</body>", '<script src="/js/offline.js?v=icons3"></script></body>')
     return HTMLResponse(page, headers={
         "Cache-Control": "no-store",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
@@ -140,6 +140,7 @@ class PublicSearch(BaseModel):
 
 
 class CustomRoute(BaseModel):
+    extra_routes: bool = False
     origin: tuple[float, float]
     destination: tuple[float, float]
     mode: Literal["driving", "walking", "bicycling"]
@@ -161,7 +162,7 @@ def custom_route(body: CustomRoute):
         raise HTTPException(422, "Outside project bounds.")
     if haversine(*body.origin, *body.destination) < 10:
         raise HTTPException(422, "Select distinct points at least ten metres apart.")
-    roads, source = road_routes(body.origin, body.destination, body.mode)
+    roads, source = road_routes(body.origin, body.destination, body.mode, ROADS if body.extra_routes else None)
     return {"source": source, "synthetic": False,
             "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"), r.get("via"))
                        for i, r in enumerate(roads)]}

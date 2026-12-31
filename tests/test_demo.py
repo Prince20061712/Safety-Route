@@ -243,3 +243,50 @@ def test_near_identical_routes_are_not_alternatives():
     other = dict(meters=2800, vertices=[[19, 72.8], [19.008, 72.81], [19, 72.82]])
     assert distinct_roads([near, other, direct, direct]) == [direct, other]
     assert distinct_roads([]) == []
+
+
+def test_bounded_car_waypoints_and_cache(monkeypatch):
+    from api import public_routes as router
+    from unittest.mock import Mock
+    clock = [100.]
+    monkeypatch.setattr(router, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(router, "sleep", lambda delay: clock.__setitem__(0, clock[0]+delay))
+    monkeypatch.setattr(router, "_cache", {})
+    monkeypatch.setattr(router, "_next_call", 0)
+    start, end = (19., 72.80), (19., 72.90)
+    examples = {"roads": [{"vertices": [[19.012, 72.85]]}, {"vertices": [[18.988, 72.85]]}]}
+    times = []
+    def fetch(url, **kwargs):
+        times.append(clock[0])
+        coords = [list(map(float, pair.split(","))) for pair in url.split("/")[-1].split(";")]
+        response = Mock(status_code=200)
+        response.json.return_value = {"routes":[dict(distance=10000+len(times)*100, duration=900,
+            geometry={"coordinates":coords}, legs=[{}]*(len(coords)-1))]}
+        return response
+    monkeypatch.setattr(router.requests, "get", fetch)
+    result, source = router.road_routes(start, end, "driving", examples)
+    assert source == "online" and len(result) == 3
+    assert router.road_routes(start, end, "driving", examples) == (result, "cached")
+    assert len(times)==3 and all(b-a >= 1.19 for a,b in zip(times,times[1:]))
+    clock[0] += 2
+    assert len(router.road_routes(start, end, "walking", examples)[0]) == 1
+    assert len(times)==4
+
+
+def test_optional_failure_preserves_direct_and_respects_backoff(monkeypatch):
+    from api import public_routes as router
+    from unittest.mock import Mock
+    monkeypatch.setattr(router, "_cache", {})
+    monkeypatch.setattr(router, "_next_call", 0)
+    monkeypatch.setattr(router, "sleep", lambda _: None)
+    start, end = (19.,72.8), (19.,72.9)
+    via = [19.012,72.85]
+    direct = Mock(status_code=200)
+    direct.json.return_value = {"routes":[{"distance":11000,"geometry":{"coordinates":[start[::-1],end[::-1]]}}]}
+    get = Mock(side_effect=[direct,Mock(status_code=429)])
+    monkeypatch.setattr(router.requests,"get",get)
+    routes, source = router.road_routes(start,end,"driving",{"roads":[{"vertices":[via]}]})
+    assert len(routes)==1 and source=="online" and get.call_count==2
+    assert router.road_routes(end,start,"driving")==([], "busy")
+    assert not router._sensible(dict(meters=16000,vertices=[start,via,end]),routes[0],via)
+    assert not router._sensible(dict(meters=12000,vertices=[start,via,start,end]),routes[0],via)

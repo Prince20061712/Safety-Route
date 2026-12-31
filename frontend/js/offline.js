@@ -214,7 +214,9 @@ if (typeof document !== "undefined") (() => {
     card.querySelector(".route-meta").after(block);
   }
   let routeLabel = "";
+  const endpoints = [];
   function draw(fit = false) {
+    endpoints.length = 0;
     viewer.closePopup();
     overlay.clearLayers();
     const rail = currentTravelMode === "transit" && lines.length;
@@ -263,6 +265,7 @@ if (typeof document !== "undefined") (() => {
       const tooltip = document.createElement("span");
       tooltip.textContent = rail ? ["A","B"][endpoint] : (endpoint < 0 ? "" : ["Start · ","End · "][endpoint]) +
         (Object.hasOwn(places,name) ? short : (name.includes("(") ? short.slice(0,20) : "Map point"));
+      if (endpoint >= 0) endpoints.push(marker);
       marker.bindTooltip(tooltip,
         {permanent:endpoint >= 0 || picking >= 0, direction:"top",offset:[0,-9]});
       marker.on("click", () => {
@@ -276,6 +279,7 @@ if (typeof document !== "undefined") (() => {
       viewer.fitBounds(lines.flatMap(r => r.vertices), {paddingTopLeft:[40,Math.min(66,map.clientHeight/4)],paddingBottomRight:[40,Math.min(66,map.clientHeight/4)],maxZoom:15,animate:false});
     }
     if (!rail && lines.length) labelPaths();
+    refreshReports();
   }
 
   function reset(message = "Choose a place, a map point or a preset.") {
@@ -472,7 +476,7 @@ if (typeof document !== "undefined") (() => {
     expand.setAttribute("aria-expanded", String(big));
     requestAnimationFrame(() => {
       viewer.invalidateSize();
-      if (viewer.hasLayer(reports)) viewer.fitBounds(reports.getBounds(),{padding:[32,48],animate:false});
+      if (reportMode==="all" && shownReports.length) viewer.fitBounds(shownReports.map(locationOf),{padding:[32,48],animate:false});
       else draw(true);
     });
   };
@@ -481,7 +485,7 @@ if (typeof document !== "undefined") (() => {
   byId("btn-map-origin").textContent = "Pick start on map";
   byId("btn-map-dest").textContent = "Pick end on map";
   byId("dest-input").placeholder = "Destination";
-  const reports = L.featureGroup();
+  const reports = L.featureGroup().addTo(viewer);
   const legend = document.querySelector(".map-floating-legend");
   legend.title = "Media-reported fatal crashes, 2022–23. Sparse historical sample.";
   const reportToggle = document.createElement("button");
@@ -547,11 +551,10 @@ if (typeof document !== "undefined") (() => {
         button.onclick = async event=>{
           event.stopPropagation();
           if (!card.classList.contains("selected")) card.querySelector(".route-summary").click();
-          if (!viewer.hasLayer(reports)) await reportToggle.onclick();
-          const marker = reportMarkers.get(report.id);
-          if (!marker || !viewer.hasLayer(reports)) return;
-          viewer.setView(marker.getLatLng(),16,{animate:false});
-          marker.bringToFront().openPopup();
+          if (reportMode==="hidden") reportMode = "nearby";
+          viewer.setView(locationOf(report),16,{animate:false});
+          await refreshReports();
+          reportMarkers.get(report.id)?.openPopup();
         };
         box.append(button);
       }
@@ -559,40 +562,115 @@ if (typeof document !== "undefined") (() => {
       box.textContent = "Crash reports unavailable. Reload to try again.";
     }
   }
-  reportToggle.onclick = async () => {
-    if (viewer.hasLayer(reports)) {
-      viewer.removeLayer(reports);
-      reportToggle.textContent = "Crash reports · 2022–23";
-      reportToggle.setAttribute("aria-pressed","false");
-      draw(true);
-      return;
+  // Keep report pins independent of the gold practice canvas and train overlay.
+  let reportMode = "nearby", reportGeneration = 0, shownReports = [], lastRoad;
+  const locationOf = r => [r.latitude,r.longitude];
+  const describeReport = r => (r.location || "Location unspecified")+" · "+incidentText(r);
+
+  function paintReports() {
+    reports.clearLayers();
+    reportMarkers.clear();
+    const groups = [];
+    for (const incident of shownReports) {
+      const position = viewer.latLngToLayerPoint(locationOf(incident));
+      const group = groups.find(g=>g.position.distanceTo(position)<32);
+      if (group) group.items.push(incident);
+      else groups.push({position,items:[incident]});
     }
-    reportToggle.disabled = true;
-    try {
-      if (!reports.getLayers().length) {
-        for (const incident of await loadReports()) {
-          const popup = document.createElement("div");
-          popup.textContent = (incident.location || "Location unspecified")+" · "+incidentText(incident)+
-            ". Approximate location from a news report.";
-          const attribution = document.createElement("a");
-          attribution.href = "https://doi.org/10.17632/bc5sv6wnd9.7";
-          attribution.target = "_blank";
-          attribution.rel = "noopener";
-          attribution.textContent = " Ashutosh & Chand · v7 · CC BY 4.0";
-          popup.append(attribution);
-          reportMarkers.set(incident.id, L.circleMarker([incident.latitude,incident.longitude], {
-            radius:6,color:"white",weight:1.5,fillColor:"#722e98",fillOpacity:.9
-          }).bindPopup(popup).addTo(reports));
-        }
+    // Keep the pin tip at the recorded coordinates. Move the endpoint text instead.
+    for (const endpoint of endpoints) {
+      const p = viewer.latLngToLayerPoint(endpoint.getLatLng());
+      const overlaps = groups.some(({position:q})=>Math.abs(q.x-p.x)<105 && q.y-p.y<25 && q.y-p.y> -48);
+      const tip = endpoint.getTooltip();
+      tip.options.direction = overlaps ? "bottom" : "top";
+      tip.options.offset = L.point(0,overlaps ? 10 : -9);
+      tip.update();
+    }
+    for (const {items} of groups) {
+      const first = items[0];
+      const icon = document.createElement("span");
+      icon.setAttribute("aria-hidden","true");
+      icon.innerHTML = '<svg viewBox="0 0 36 34" width="34" height="32"><path d="M15 4Q18 -1 21 4L34 27Q36 32 30 32H6Q0 32 2 27Z" fill="#68218d" stroke="white" stroke-width="2"/><path d="M18 11V20M18 25V25.2" stroke="white" stroke-width="4" stroke-linecap="round"/></svg>';
+      if (items.length>1) {
+        const count = document.createElement("b");
+        count.textContent = items.length;
+        icon.append(count);
       }
-      reports.addTo(viewer);
-      reportToggle.textContent = "Hide 53 purple news markers";
-      reportToggle.setAttribute("aria-pressed","true");
-      viewer.fitBounds(reports.getBounds(),{padding:[32,48],animate:false});
-      citation.open = true;
+      const hint = document.createElement("div");
+      hint.textContent = "News report · "+describeReport(first)+
+        (items.length>1 ? " · "+(items.length-1)+" more nearby. Open for details." : "");
+      const marker = L.marker(locationOf(first),{
+        icon:L.divIcon({html:icon,className:"crash-pin",iconSize:[36,36],iconAnchor:[18,35],
+          popupAnchor:[0,-32],tooltipAnchor:[0,-32]}),
+        keyboard:true,riseOnHover:true,zIndexOffset:300,bubblingMouseEvents:false
+      });
+      const popup = document.createElement("div");
+      popup.textContent = "News reports · Approximate locations · 2022–23";
+      for (const item of items) {
+        const row = document.createElement("p");
+        row.textContent = describeReport(item);
+        popup.append(row);
+        reportMarkers.set(item.id,marker);
+      }
+      const attribution = document.createElement("a");
+      attribution.href = "https://doi.org/10.17632/bc5sv6wnd9.7";
+      attribution.target = "_blank";
+      attribution.rel = "noopener";
+      attribution.textContent = "Ashutosh & Chand · v7 · CC BY 4.0";
+      popup.append(attribution);
+      marker.bindTooltip(hint,{direction:"top",className:"crash-tip"})
+        .bindPopup(popup,{maxHeight:180,maxWidth:235})
+        .on("popupopen",()=>marker.closeTooltip())
+        .on("add",()=>{
+          const el = marker.getElement();
+          el.setAttribute("aria-label",hint.textContent);
+          el.setAttribute("aria-haspopup","dialog");
+          el.addEventListener("keydown",event=>{
+            if (event.key===" " || event.key==="Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              marker.openPopup();
+            }
+          });
+        }).addTo(reports);
+    }
+  }
+  viewer.on("zoomend",()=>{ if (shownReports.length) paintReports(); });
+
+  async function refreshReports(fitAll=false) {
+    const generation = ++reportGeneration;
+    const road = currentTravelMode==="transit" ? null : lines[selected];
+    if (road && road!==lastRoad && reportMode==="hidden") reportMode = "nearby";
+    lastRoad = road;
+    shownReports = [];
+    paintReports();
+    const all = reportMode==="all";
+    reportToggle.textContent = all ? "Hide crash reports" : "All crash reports · 2022–23";
+    reportToggle.setAttribute("aria-pressed",String(all));
+    if (!all && (!road || reportMode==="hidden" || picking>=0)) return;
+    try {
+      const records = await loadReports();
+      if (generation!==reportGeneration) return;
+      shownReports = all ? records : nearbyReports(road.vertices,records).map(hit=>hit.report);
+      if (fitAll) viewer.fitBounds(records.map(locationOf),{padding:[32,48],animate:false});
+      paintReports();
     } catch {
-      reportToggle.textContent = "Reports unavailable · Retry";
-    } finally { reportToggle.disabled = false; }
+      if (generation===reportGeneration) {
+        reportMode = "nearby";
+        reportToggle.setAttribute("aria-pressed","false");
+        reportToggle.textContent = "Reports unavailable · Retry";
+      }
+    }
+  }
+  reportToggle.onclick = ()=>{
+    if (reportMode==="all") {
+      reportMode = "hidden";
+      draw(true);
+    } else {
+      reportMode = "all";
+      citation.open = true;
+      refreshReports(true);
+    }
   };
   const modes = {driving:"Car",walking:"Walk",bicycling:"Cycle",two_wheeler:"Moto",transit:"Train"};
   const unsupported = {
@@ -894,11 +972,18 @@ if (typeof document !== "undefined") (() => {
       const [lat,lng] = points[i];
       locationState[i ? "destination" : "origin"] = {lat,lng,name:names[i]};
     });
-    const custom = names.some(n=>!Object.hasOwn(places,n));
+    const car = currentTravelMode==="driving";
+    const presetPair = [...roadExamples.querySelectorAll(".preset-chip")].some(chip=>{
+      const [a,b] = chip.dataset.trip.split(" → ");
+      return names[0].startsWith(a) && names[1].startsWith(b) ||
+             names[0].startsWith(b) && names[1].startsWith(a);
+    });
+    const custom = names.some(n=>!Object.hasOwn(places,n)) || (car && !presetPair);
     if (custom && confirmed !== true) {
       reset();
       showAction("Send both coordinates to FOSSGIS OSRM for this "+modes[currentTravelMode].toLowerCase()+
-        " route? The provider may log requests. Use public locations only. Travel times exclude live traffic.",
+        " route? "+(car ? "Allow up to three requests including public road waypoints for alternatives. " : "")+
+        "The provider may log requests. Use public locations only. Travel times exclude live traffic.",
         "Allow and route",()=>runSearch(true));
       return;
     }
@@ -908,7 +993,7 @@ if (typeof document !== "undefined") (() => {
     const params = custom ? null : new URLSearchParams({origin:names[0], destination:names[1], mode:currentTravelMode,online:true});
     try {
       const response = custom
-        ? await post("/demo/route",{origin:points[0],destination:points[1],mode:currentTravelMode})
+        ? await post("/demo/route",{origin:points[0],destination:points[1],mode:currentTravelMode,extra_routes:car})
         : await fetch("/demo/compare?" + params, {signal:AbortSignal.timeout(12000)});
       if (request !== version) return;
       if (response.status === 422) {

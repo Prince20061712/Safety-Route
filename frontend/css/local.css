@@ -177,3 +177,8 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 
 .routes-container > .section-title {gap:8px;align-items:center}
 .routes-container .edit-trip {white-space:nowrap}
+
+.crash-pin span {display:grid;place-items:center;filter:drop-shadow(0 1px 2px #35104680)}
+.crash-pin b {position:absolute;right:-4px;top:0;background:white;color:#561478;font:700 12px/18px var(--font-sans);border-radius:10px;min-width:18px;text-align:center;border:1px solid #68218d}
+.crash-pin:focus-visible {outline:3px solid #151a30;outline-offset:2px;border-radius:6px}
+.leaflet-tooltip.crash-tip {max-width:min(245px,65vw);white-space:normal;color:#421656;font:600 13px/1.45 var(--font-sans);padding:8px 10px}

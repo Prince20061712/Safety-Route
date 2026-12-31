@@ -105,7 +105,16 @@ These estimates exclude live traffic. Route A is shortest among the displayed ch
 A different fastest route is flagged when all durations are available. Shared roads
 overlap on the map. Click A, B or C to highlight a route. Live searches request
 [OSRM alternatives](https://project-osrm.org/docs/v5.24.0/api/#route-service)
-once, then show at most three distinct routes. A 40 m grid approximates overlap.
+once. With **Allow and route**, a custom car trip of at least 2.5 km straight-line
+distance may also try up to two road points taken from the saved examples.
+Each additional request sends the same endpoints plus one intermediate point.
+The app spaces requests by at least 1.2 seconds in a single server process, caches
+successes for an hour and backs off for 60 seconds on HTTP 429. Avoid repeated
+requests or running multiple instances against the public service. Extra routes
+with a U-turn, significant backtracking, over 35% more distance or over 55%
+more estimated time than the shortest direct result are filtered out.
+Results depend on local road coverage and provider availability.
+A 40 m grid approximates overlap.
 Each pair must differ by at least 15% of each path’s occupied cells (minimum two)
 outside the other path and its adjacent cells. Small variations may be omitted.
 
@@ -115,7 +124,12 @@ counts generated points within 500 m of its line, separately from the purple
 2022–23 news reports and the optional six-month model estimates. None measure
 individual trip risk. Run `node --test tests/nearby.test.cjs` for the proximity tests.
 
-Use the Crash reports button to explore 53 media reports independently of route scoring.
+Purple warning icons show approximate 2022–23 news report locations within
+500 m of the selected road line. Hover for a summary or use click, tap, Enter
+or Space to open details. Nearby icons group at low zoom. **All crash reports**
+shows the full 53-report sample. **Hide crash reports** clears it until the next
+route selection. For an online example try Bandra West, Mumbai to Powai
+Hiranandani, Mumbai. Results can change. No reports does not mean no crashes.
 See [data provenance, official comparisons and reproduction](docs/mumbai-media-reports.md).
 GET /health reports demo mode and unloaded model/lookup status. GET /demo/places lists
 supported landmarks. GET /demo/compare accepts origin, destination and mode. Online
