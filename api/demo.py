@@ -47,8 +47,8 @@ def home():
     page = "\n".join(line for line in (FRONTEND / "index.html").read_text().splitlines()
                      if "https://" not in line)
     page = page.replace("</head>", '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">'
-                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=icons3"></head>')
-    page = page.replace("</body>", '<script src="/js/offline.js?v=icons3"></script></body>')
+                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=icons4"></head>')
+    page = page.replace("</body>", '<script src="/js/offline.js?v=icons4"></script></body>')
     return HTMLResponse(page, headers={
         "Cache-Control": "no-store",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "

@@ -18,7 +18,12 @@ function nearbyReports(vertices, reports) {
   return matches.sort((a,b)=>a.meters-b.meters);
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = {nearbyReports};
+// Explicit selection includes clicking the same card again after Hide crash reports.
+function reportsOnSelection(mode) {
+  return mode === "all" ? "all" : "nearby";
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = {nearbyReports, reportsOnSelection};
 
 if (typeof document !== "undefined") (() => {
   const byId = id => document.getElementById(id);
@@ -563,7 +568,7 @@ if (typeof document !== "undefined") (() => {
     }
   }
   // Keep report pins independent of the gold practice canvas and train overlay.
-  let reportMode = "nearby", reportGeneration = 0, shownReports = [], lastRoad;
+  let reportMode = "nearby", reportGeneration = 0, shownReports = [];
   const locationOf = r => [r.latitude,r.longitude];
   const describeReport = r => (r.location || "Location unspecified")+" · "+incidentText(r);
 
@@ -640,8 +645,6 @@ if (typeof document !== "undefined") (() => {
   async function refreshReports(fitAll=false) {
     const generation = ++reportGeneration;
     const road = currentTravelMode==="transit" ? null : lines[selected];
-    if (road && road!==lastRoad && reportMode==="hidden") reportMode = "nearby";
-    lastRoad = road;
     shownReports = [];
     paintReports();
     const all = reportMode==="all";
@@ -1011,6 +1014,7 @@ if (typeof document !== "undefined") (() => {
       }
       status.textContent = "Local demo";
       lines = data.routes;
+      reportMode = reportsOnSelection(reportMode);
       selected = 0;
       const source = {saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
       routeLabel = modes[currentTravelMode] + " route ";
@@ -1023,7 +1027,12 @@ if (typeof document !== "undefined") (() => {
         travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
         is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
         reason:"Travel times exclude live traffic. News reports cannot establish route safety."
-      })), i => { selected = i; draw(overview.dataset.all==="yes"); showCounts(); });
+      })), i => {
+        selected = i;
+        reportMode = reportsOnSelection(reportMode);
+        draw(overview.dataset.all==="yes");
+        showCounts();
+      });
       list.querySelectorAll(".route-card").forEach((card,i) => {
         const title = card.querySelector(".route-summary");
         const action = document.createElement("button");

@@ -26,3 +26,12 @@ test("saved car previews match the source reports and available alternatives", (
   const b = first("BKC, Mumbai|Powai Hiranandani, Mumbai");
   assert.deepEqual([b.location,b.date,b.severity],["Powai","2022-01-16","fatal"]);
 });
+
+test("reselecting Andheri–Borivali C restores seven nearby reports after Hide", () => {
+  const {reportsOnSelection} = require("../frontend/js/offline.js");
+  const route = routes["Andheri West, Mumbai|Borivali West, Mumbai"][2];
+  assert.equal(reportsOnSelection("hidden"), "nearby");
+  assert.equal(reportsOnSelection("nearby"), "nearby");
+  assert.equal(reportsOnSelection("all"), "all");
+  assert.equal(nearbyReports(route.vertices,reports).length, 7);
+});
