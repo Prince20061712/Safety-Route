@@ -1,0 +1,48 @@
+{
+  "label": "Synthetic-data ML demo \u2014 not real crash risk / not for navigation decisions",
+  "source": "data/india/mumbai/raw/sample_accidents_mumbai.csv",
+  "sha256": "5564b421de884916cfdb0072da602321bb37280b32d7259984e90ebfeb34caf4",
+  "rows": 1500,
+  "h3_resolution": 8,
+  "cells": 131,
+  "features": [
+    "prior_half_mean",
+    "last_half",
+    "last_quarter",
+    "active_month_fraction"
+  ],
+  "rounds": 45,
+  "parameters": {
+    "objective": "count:poisson",
+    "eval_metric": "poisson-nloglik",
+    "max_depth": 2,
+    "learning_rate": 0.06,
+    "min_child_weight": 5,
+    "reg_lambda": 3,
+    "tree_method": "hist",
+    "seed": 42,
+    "nthread": 1
+  },
+  "xgboost": "2.0.3",
+  "train_rows": 286,
+  "periods": {
+    "2022-07-01": 77,
+    "2023-01-01": 95,
+    "2023-07-01": 114,
+    "2024-01-01": 124
+  },
+  "holdout": "2024-01-01 through 2024-06-30",
+  "test_rows": 124,
+  "test_events": 291,
+  "evaluated_events": 283,
+  "model": {
+    "mae": 1.393787607550621,
+    "rmse": 2.102481232636354,
+    "mean_poisson_deviance": 1.5824809502729889
+  },
+  "prior_mean": {
+    "mae": 1.1915322580645162,
+    "rmse": 1.8833148966649205,
+    "mean_poisson_deviance": 1.164490770424209
+  }
+}

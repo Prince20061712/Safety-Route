@@ -195,6 +195,7 @@
     feedback.textContent = "";
     document.querySelectorAll(".preset-chip").forEach(chip => chip.setAttribute("aria-pressed","false"));
     lines = [];
+    showCounts();
     selected = 0;
     UI.currentRoutes = [];
     UI.selectedRouteIndex = null;
@@ -231,10 +232,63 @@
   feedback.setAttribute("role","status");
   search.before(feedback);
   const networkNote = document.createElement("small");
-  networkNote.textContent = "Place name or lat, lon · Search via Photon. OSRM estimates exclude live traffic. Public locations only.";
+  networkNote.textContent = "Local suggestions © OpenStreetMap contributors via FarePath · Optional Photon search. OSRM estimates exclude live traffic. Public locations only.";
   networkNote.className = "network-note";
   search.after(networkNote);
   const panel = document.querySelector(".sidebar-panel");
+  const demo = document.createElement("section");
+  demo.className = "ml-demo";
+  demo.innerHTML = `<label><input type="checkbox"> Show synthetic ML counts</label>
+    <strong hidden>Synthetic-data ML demo — not real crash risk / not for navigation decisions</strong>
+    <div aria-live="polite"></div>`;
+  list.before(demo);
+  const enable = demo.querySelector("input");
+  const output = demo.querySelector("div");
+  const warning = demo.querySelector("strong");
+  const banner = document.querySelector(".disclaimer-inner span");
+  const normalText = banner.textContent;
+  let mlVersion = 0;
+  async function showCounts() {
+    const id = ++mlVersion;
+    output.replaceChildren();
+    warning.hidden = !enable.checked;
+    banner.textContent = enable.checked ? warning.textContent : normalText;
+    if (!enable.checked) return;
+    if (currentTravelMode === "transit" || !lines.length) {
+      output.textContent = "Select a car, walk or cycle route.";
+      return;
+    }
+    const route = lines[selected];
+    output.textContent = "Loading simulated counts…";
+    try {
+      const response = await fetch("/demo/synthetic-counts", {
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({vertices:route.vertices})
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (id !== mlVersion) return;
+      const known = data.cells.filter(c=>c.expected_count !== null);
+      output.textContent = routeLabel+route.name+" · "+data.period+" · "+known.length+"/"+data.cells.length+
+        " sampled H3 cells covered. Uncovered cells are unknown.";
+      const detail = document.createElement("p");
+      detail.textContent = "Expected synthetic events per whole cell over six months. Test MAE: XGBoost "+
+        data.model_mae.toFixed(2)+", historical mean "+data.baseline_mae.toFixed(2)+" (lower is better).";
+      output.append(detail);
+      const rows = document.createElement("ol");
+      rows.tabIndex = 0;
+      for (const [i,item] of data.cells.entries()) {
+        const row = document.createElement("li");
+        row.textContent = "Cell "+(i+1)+" · "+item.cell+" · "+
+          (item.expected_count == null ? "Unknown" : item.expected_count.toFixed(2)+" simulated");
+        rows.append(row);
+      }
+      output.append(rows);
+    } catch {
+      if (id === mlVersion) output.textContent = "Synthetic predictions unavailable.";
+    }
+  }
+  enable.onchange = showCounts;
   const edit = document.createElement("button");
   edit.className = "edit-trip";
   edit.textContent = "Edit trip";
@@ -455,6 +509,16 @@
     search.textContent = unavailable() ? "Mode unavailable" : loading ? "Finding routes…" : "Find routes";
     list.setAttribute("aria-busy", String(loading));
   }
+  let catalog = [];
+  let catalogFailed = false;
+  const normalize = text => text.toLowerCase().trim().replace(/\s+/g," ");
+  const catalogReady = fetch("/vendor/mumbai-places.json").then(r=>r.json()).then(data=>{
+    catalog = data.places.filter(([,lat,lon])=>inside([lat,lon])).map(([name,lat,lon,kind,area])=>{
+      const locality = data.localities[area];
+      const detail = [locality, data.kinds[kind], lat.toFixed(5)+", "+lon.toFixed(5)].filter(Boolean).join(" · ");
+      return {name,detail,point:[lat,lon],key:normalize(name+" "+(locality||""))};
+    });
+  }).catch(()=>{catalogFailed=true;});
   function matches(value) {
     const query = value.trim().toLowerCase();
     return Object.keys(places).filter(name => name.split(",")[0].toLowerCase().includes(query));
@@ -464,8 +528,10 @@
     field.setAttribute("aria-label",i ? "Destination" : "Starting location");
     field.setAttribute("aria-describedby","feedback");
     const box = byId(field.getAttribute("aria-controls"));
-    let index = -1;
+    let index = -1, timer, generation = 0;
     function close() {
+      clearTimeout(timer);
+      generation++;
       index = -1;
       box.style.display = "none";
       field.setAttribute("aria-expanded","false");
@@ -483,33 +549,62 @@
       const choices = matches(resolvePoint(field.value) ? "" : field.value)
         .filter(n => currentTravelMode !== "transit" || railPlaces.includes(n.split(",")[0]));
       box.replaceChildren();
-      if (!choices.length) {
+      const query = normalize(field.value);
+      const records = choices.map(name=>({name}));
+      if (query.length>=2 && currentTravelMode!=="transit" && !resolvePoint(field.value)) {
+        const words = query.split(" ");
+        const found = catalog.filter(item=>words.every(word=>item.key.includes(word)));
+        found.sort((a,b)=>Number(b.key.startsWith(query))-Number(a.key.startsWith(query)));
+        records.push(...found.slice(0,20));
+      }
+      if (!records.length) {
         if (!resolvePoint(field.value)) feedback.textContent = currentTravelMode === "transit"
-          ? "Choose one of the four train examples." : "Press Enter or Find routes to search for a public place.";
+          ? "Choose one of the four train examples." : (catalogFailed ? "Place index unavailable. Use a preset or map point." : "No local match. Press Enter for optional online search or pick a map point.");
         return;
       }
-      choices.forEach((name,n) => {
+      records.forEach(({name,detail,point},n) => {
         const row = document.createElement("div");
         row.className = "place-item";
         row.id = box.id+"-"+n;
         row.setAttribute("role","option");
         row.textContent = name;
+        if (point) {
+          const sub = document.createElement("small");
+          sub.textContent = detail;
+          row.append(sub);
+        }
         row.onmousedown = e => e.preventDefault();
-        row.onclick = () => choose(name);
+        row.onclick = () => {
+          if (!point) return choose(name);
+          close();
+          field.blur();
+          setPoint(i,point,name);
+          if (fields.every(f=>resolvePoint(f.value))) runSearch();
+          else fields[1-i].focus();
+        };
         box.append(row);
       });
       field.setAttribute("aria-expanded","true");
       box.style.display = "flex";
     }
     field.onfocus = () => { field.select(); suggest(); };
-    field.oninput = () => { reset(); suggest(); };
+    field.oninput = () => {
+      close();
+      box.replaceChildren();
+      reset();
+      const token = generation;
+      timer = setTimeout(async ()=>{
+        await catalogReady;
+        if (token === generation && document.activeElement === field) suggest();
+      },130);
+    };
     field.onblur = close;
     field.onclick = () => { if (box.style.display === "none") suggest(); };
     field.onkeydown = e => {
       if (e.key === "Escape") return close();
       if (e.key === "Enter") {
         e.preventDefault();
-        if (index >= 0) return choose(box.children[index].textContent);
+        if (index >= 0) return box.children[index].click();
         close();
         return runSearch();
       }
@@ -594,12 +689,13 @@
       routeLabel = modes[currentTravelMode] + " route ";
       draw(true);
       byId("route-count-label").textContent = source + " · Risk unknown";
+      showCounts();
       UI.renderRouteCards(lines.map((r,i) => ({
         ...r, route_index:i, summary:routeLabel+r.name, distance_m:r.distance_m,
         travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
         is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
         reason:`${r.samples} samples across ${r.cells} H3 cells. No crash lookup loaded. ${source} geometry © OpenStreetMap contributors, ODbL. No live traffic.`
-      })), i => { selected = i; draw(); });
+      })), i => { selected = i; draw(); showCounts(); });
       list.querySelectorAll(".route-card").forEach((card,i) => {
         const title = card.querySelector(".route-summary");
         const action = document.createElement("button");

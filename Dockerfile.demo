@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements-demo.txt ./
 RUN pip install --no-cache-dir -r requirements-demo.txt
 COPY api/__init__.py api/demo.py api/public_routes.py api/place_search.py api/rail.py api/western.json api/station_walks.json api/road_examples.json api/media_reports.json api/
+COPY models_store/mumbai_mmr/synthetic_demo/lookup.json models_store/mumbai_mmr/synthetic_demo/metrics.json models_store/mumbai_mmr/synthetic_demo/
 COPY api/schemas/ api/schemas/
 COPY src/__init__.py src/
 COPY src/utils/ src/utils/

@@ -46,9 +46,10 @@ def home():
     page = "\n".join(line for line in (FRONTEND / "index.html").read_text().splitlines()
                      if "https://" not in line)
     page = page.replace("</head>", '<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">'
-                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css"></head>')
-    page = page.replace("</body>", '<script src="/js/offline.js"></script></body>')
+                        '<script src="/vendor/leaflet/leaflet.js"></script><link rel="stylesheet" href="/css/local.css?v=counts1"></head>')
+    page = page.replace("</body>", '<script src="/js/offline.js?v=counts1"></script></body>')
     return HTMLResponse(page, headers={
+        "Cache-Control": "no-store",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
                                    "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
     })
@@ -163,3 +164,26 @@ def custom_route(body: CustomRoute):
     return {"source": source, "synthetic": False,
             "routes": [describe(chr(65+i), r["vertices"], r["meters"], r.get("duration"))
                        for i, r in enumerate(roads)]}
+
+
+class SyntheticPath(BaseModel):
+    vertices: list[tuple[float, float]] = Field(min_length=2, max_length=15000)
+
+
+@app.post("/demo/synthetic-counts")
+def synthetic_counts(body: SyntheticPath):
+    """Offline inference table from the frozen temporal holdout. No media data."""
+    folder = FRONTEND.parent / "models_store/mumbai_mmr/synthetic_demo"
+    if not (folder / "lookup.json").is_file():
+        raise HTTPException(503, "Synthetic-data ML demo unavailable")
+    if not all(18 < lat < 21 and 72 < lon < 74 for lat, lon in body.vertices):
+        raise HTTPException(422, "Invalid Mumbai route")
+    if sum(haversine(*a,*b) for a,b in zip(body.vertices,body.vertices[1:])) > 250000:
+        raise HTTPException(422, "Route too long")
+    lookup = json.loads((folder / "lookup.json").read_text())
+    metrics = json.loads((folder / "metrics.json").read_text())
+    cells = dict.fromkeys(point_to_h3(*pt, resolution=8) for pt in resample_points(body.vertices, spacing_m=100))
+    values = [{"cell": cell, "expected_count": lookup["predictions"].get(cell)} for cell in cells]
+    return {"label": lookup["label"], "synthetic": True, "risk_score": None,
+            "period": lookup["period"], "cells": values,
+            "model_mae": metrics["model"]["mae"], "baseline_mae": metrics["prior_mean"]["mae"]}

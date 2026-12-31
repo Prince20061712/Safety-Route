@@ -2,18 +2,44 @@
 
 **Educational road explorer with a separate historical reports layer. Do not use for navigation or safety decisions.**
 The original 1,500 records are synthetic. Stored PR-AUC and top-10 recall are both zero.
-The trained Mumbai lookup is absent. No model is trained or loaded here.
+Real risk remains unknown. Select **Show synthetic ML counts** on a road route to explore the separate [XGBoost experiment](docs/synthetic-ml.md). The historical mean performed better on held-out synthetic counts.
 
-From the project root with npm, uv and Python 3.10 installed, on macOS or Linux:
+## Start from GitHub Download ZIP
+
+Extract the entire ZIP. Open a terminal in the extracted folder containing
+`requirements-demo.txt`. Use 64-bit Python 3.10. No Google key, .env, Node
+or retraining is needed. The first install requires internet. Map tiles, online
+search and new road routes need internet. Saved car examples, local suggestions,
+the historical layer and synthetic counts are bundled.
+
+### Windows PowerShell
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
+.\.venv\Scripts\python.exe -X utf8 -m pytest tests/test_demo.py tests/test_routing.py -q
+.\.venv\Scripts\python.exe -X utf8 -m uvicorn api.demo:app --host 127.0.0.1 --port 5500
+```
+
+### macOS or Linux
 
 ```bash
-# First setup only, in a checkout without .venv
-uv --no-cache venv --python 3.10 --offline .venv
-uv --no-cache pip install -r requirements-demo.txt
-# Repeat as needed
-npm run test:demo
-npm start
+python3.10 -m venv .venv
+.venv/bin/python -m pip install -r requirements-demo.txt
+.venv/bin/python -X utf8 -m pytest tests/test_demo.py tests/test_routing.py -q
+.venv/bin/python -X utf8 -m uvicorn api.demo:app --host 127.0.0.1 --port 5500
 ```
+
+With uv you can replace the first two macOS commands with
+`uv venv --python 3.10 .venv` and `uv pip install -r requirements-demo.txt`.
+For later runs repeat only the uvicorn command. Stop with Ctrl+C.
+Alternatively use the [dedicated Docker image](#docker-alternative).
+
+This is an AI-assisted adaptation of the existing SafeRoute project.
+Credit the original project authors and describe your own contributions separately.
+See [place credits](#local-suggestions), [rail credits](docs/western-line.md)
+and [media report credits](docs/mumbai-media-reports.md). The synthetic count
+experiment has test MAE 1.394 versus 1.192 for the historical mean. Lower is better.
 
 Open http://127.0.0.1:5500/ for the original frontend/index.html and CSS.
 Choose a corridor, swap endpoints, click Find routes and select a route card.
@@ -24,7 +50,7 @@ GPS is disabled.
 
 For public place names, enter the name and press Enter or Find routes, then choose
 **Search online** and select a result. Repeat for the other field as needed.
-Only local presets appear as you type. Explicit searches send that one query to
+Local presets and indexed places appear as you type. Explicit searches send that one query to
 [Photon by komoot](https://github.com/komoot/photon) using its public demo service.
 Use it only for very occasional classroom searches. This single-process app limits
 search to one request per two seconds, caches successful responses in memory for
@@ -349,3 +375,12 @@ make test
 
 
 For in-depth documentation on Mumbai dataset formats, Blackspot identification, and data acquisition, refer to [docs/mumbai_data_guide.md](docs/mumbai_data_guide.md).
+
+### Local suggestions
+
+Both fields search the bundled [FarePath Mumbai index](https://github.com/Pandya-Productions/farepath-data/blob/main/data/places.json)
+version 2026.08.08, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The unmodified file is
+frontend/vendor/mumbai-places.json. Results are filtered to the project bounds.
+Localities are context, not verified postal addresses. Street points are approximate.
+Typing stays local. Enter without a selected suggestion offers explicit Photon search.

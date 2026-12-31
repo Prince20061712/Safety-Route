@@ -26,3 +26,8 @@ data/raw/*
 data/interim/*
 !data/interim/.gitkeep
 cache/
+
+.env.*
+**/.env
+**/.env.*
+data/external/

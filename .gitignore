@@ -76,3 +76,9 @@ reports/*.log
 .vscode/
 *.swp
 *.swo
+
+# Small classroom artifacts only
+!/data/india/mumbai/processed/synthetic_events.parquet
+!/data/india/mumbai/features/synthetic_half_years.parquet
+!/data/india/mumbai/features/synthetic_half_years.csv
+!/models_store/mumbai_mmr/synthetic_demo/holdout_predictions.parquet

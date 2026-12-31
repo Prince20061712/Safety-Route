@@ -25,3 +25,8 @@ api/*
 !api/rail.py
 !api/western.json
 !api/station_walks.json
+!models_store/
+!models_store/mumbai_mmr/
+!models_store/mumbai_mmr/synthetic_demo/
+!models_store/mumbai_mmr/synthetic_demo/lookup.json
+!models_store/mumbai_mmr/synthetic_demo/metrics.json

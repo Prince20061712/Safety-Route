@@ -204,3 +204,17 @@ def test_rail_uses_directional_track_vertices():
     assert segment("Dadar TT Circle","Bandra West")["stations"] == [
         "Dadar","Matunga Road","Mahim Junction","Bandra"
     ]
+
+
+def test_synthetic_counts_separate_and_unknown():
+    route = client.get("/demo/compare", params=dict(origin="Bandra West, Mumbai",
+                       destination="Juhu Beach, Mumbai")).json()["routes"][0]
+    assert route["risk_score"] is None and "expected_count" not in route
+    data = client.post("/demo/synthetic-counts", json={"vertices": route["vertices"]}).json()
+    assert data["synthetic"] and data["risk_score"] is None and "not real crash risk" in data["label"]
+    assert len({r["cell"] for r in data["cells"]}) == len(data["cells"])
+    counts = [r["expected_count"] for r in data["cells"]]
+    assert None in counts and any(n is not None and n > 0 for n in counts)
+    outside = client.post("/demo/synthetic-counts", json={"vertices":[[18.90,72.82],[18.91,72.83]]})
+    assert all(r["expected_count"] is None for r in outside.json()["cells"])
+    assert client.post("/demo/synthetic-counts",json={"vertices":[]}).status_code == 422

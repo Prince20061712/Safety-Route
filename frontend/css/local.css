@@ -143,3 +143,11 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .rail-card li div,.rail-card p {font-size:14px;color:var(--text-muted)}
 .rail-card summary {cursor:pointer;padding:12px 0;font-weight:600;color:#214887}
 .rail-card details p+p {margin-top:10px}
+.places-dropdown .place-item {flex:none;flex-direction:column;align-items:flex-start;gap:3px;line-height:1.25;overflow-wrap:anywhere}
+.place-item small {font-size:12px;color:#465974}
+.ml-demo {background:#fff7df;color:#523708;border:1px solid #e4cca0;border-radius:12px;padding:0 12px;font:500 14px/1.45 var(--font-sans)}
+.ml-demo label {display:flex;align-items:center;gap:10px;min-height:44px;font-weight:650;cursor:pointer}
+.ml-demo input {width:19px;height:19px;accent-color:#a72239}
+.ml-demo div:not(:empty),.ml-demo p {margin:8px 0}
+.ml-demo ol {list-style:none;max-height:150px;overflow:auto;font-size:13px;background:white;padding:6px;border-radius:6px}
+.ml-demo li {padding:4px;border-bottom:1px solid #ede4cf}

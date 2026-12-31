@@ -1,0 +1,4 @@
+-r requirements-demo.txt
+xgboost==2.0.3
+scipy==1.13.1
+pyarrow==16.1.0
