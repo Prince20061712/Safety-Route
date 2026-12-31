@@ -1,5 +1,18 @@
 # SafeRoute — Mumbai classroom demo
 
+## Windows quick start
+
+1. Extract the **entire ZIP** to a writable folder. Keep all files together.
+2. Use 64-bit Python 3.10. If missing, install it from [Python.org](https://www.python.org/downloads/windows/) with the Python launcher.
+3. Double-click **Start-SafeRoute.bat** beside this README. The first run creates a local `.venv` and installs the demo dependencies over the internet. Later starts reuse them.
+4. Keep the console open. Your browser opens [SafeRoute](http://127.0.0.1:5500/) when ready. Press **Ctrl+C** in the server console to stop it.
+
+No npm, Google key, administrator access or model training is required. If another
+SafeRoute copy is already running, the launcher opens it. Stop that copy before
+switching project versions. If another application owns port 5500, close it yourself
+before retrying. For a broken or copied environment, close the server and rename
+`.venv` to an unused backup name, then double-click again. Manual commands follow.
+
 **Educational road explorer with a separate historical reports layer. Do not use for navigation or safety decisions.**
 The original 1,500 records are synthetic. Stored PR-AUC and top-10 recall are both zero.
 Real risk remains unknown. Select **Show simulated crash counts (classroom demo)** on a road route to explore the separate [XGBoost experiment](docs/synthetic-ml.md). The historical mean performed better on held-out synthetic counts.
@@ -12,7 +25,7 @@ or retraining is needed. The first install requires internet. Map tiles, online
 search and new road routes need internet. Saved car examples, local suggestions,
 the historical layer and synthetic counts are bundled.
 
-### Windows PowerShell
+### Windows PowerShell fallback
 
 ```powershell
 py -3.10 -m venv .venv
