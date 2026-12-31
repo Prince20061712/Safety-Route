@@ -151,3 +151,12 @@ button:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-
 .ml-demo div:not(:empty),.ml-demo p {margin:8px 0}
 .ml-demo ol {list-style:none;max-height:150px;overflow:auto;font-size:13px;background:white;padding:6px;border-radius:6px}
 .ml-demo li {padding:4px;border-bottom:1px solid #ede4cf}
+
+.nearby-reports {display:grid;gap:6px;font:500 14px/1.45 var(--font-sans);color:#293954;overflow-wrap:anywhere}
+.nearby-reports p {color:#52627a;font-size:13px;margin:0}
+.nearby-reports button {display:grid;gap:3px;text-align:left;background:#f6f2fc;color:#38294f;border:1px solid #e2d8f0;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit}
+.nearby-reports button:hover {background:#eee5fa}
+.nearby-reports button span {color:#54288b;font-weight:650}
+.ml-demo summary {cursor:pointer;padding:10px 0;font-weight:600}
+.preset-chip[data-trip] {flex-wrap:wrap;align-content:center;gap:4px;text-align:left}
+.preset-chip small {flex-basis:100%;color:#4b4165;font:500 12px/1.35 var(--font-sans)}

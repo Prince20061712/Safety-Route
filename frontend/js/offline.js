@@ -1,5 +1,26 @@
-// Local adapter. Only selected public landmarks can reach the routing provider.
-(() => {
+// Local tangent-plane approximation around each report, suitable for Mumbai.
+function nearbyReports(vertices, reports) {
+  const scale = 6371000 * Math.PI / 180;
+  const matches = [];
+  for (const report of reports) {
+    const east = scale * Math.cos(report.latitude * Math.PI / 180);
+    let best = Infinity;
+    for (let i = 1; i < vertices.length; i++) {
+      const [lat, lon] = vertices[i-1];
+      const x = (lon-report.longitude)*east, y = (lat-report.latitude)*scale;
+      const dx = (vertices[i][1]-lon)*east, dy = (vertices[i][0]-lat)*scale;
+      const length2 = dx*dx + dy*dy;
+      const t = length2 ? Math.max(0,Math.min(1,-(x*dx+y*dy)/length2)) : 0;
+      best = Math.min(best, Math.hypot(x+t*dx,y+t*dy));
+    }
+    if (best <= 500) matches.push({report, meters:best});
+  }
+  return matches.sort((a,b)=>a.meters-b.meters);
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = {nearbyReports};
+
+if (typeof document !== "undefined") (() => {
   const byId = id => document.getElementById(id);
   const fields = [byId("origin-input"), byId("dest-input")];
   const map = byId("map");
@@ -129,6 +150,7 @@
   }
   let routeLabel = "";
   function draw(fit = false) {
+    viewer.closePopup();
     overlay.clearLayers();
     const rail = currentTravelMode === "transit" && lines.length;
     label.textContent = rail ? "Train demo · Dotted walks" : lines.length
@@ -232,13 +254,13 @@
   feedback.setAttribute("role","status");
   search.before(feedback);
   const networkNote = document.createElement("small");
-  networkNote.textContent = "Local suggestions © OpenStreetMap contributors via FarePath · Optional Photon search. OSRM estimates exclude live traffic. Public locations only.";
+  networkNote.textContent = "Local suggestions © OpenStreetMap contributors via FarePath · Optional Photon search. Travel times exclude live traffic. Public locations only.";
   networkNote.className = "network-note";
   search.after(networkNote);
   const panel = document.querySelector(".sidebar-panel");
   const demo = document.createElement("section");
   demo.className = "ml-demo";
-  demo.innerHTML = `<label><input type="checkbox"> Show synthetic ML counts</label>
+  demo.innerHTML = `<label><input type="checkbox"> Show simulated crash counts (classroom demo)</label>
     <strong hidden>Synthetic-data ML demo — not real crash risk / not for navigation decisions</strong>
     <div aria-live="polite"></div>`;
   list.before(demo);
@@ -269,12 +291,18 @@
       const data = await response.json();
       if (id !== mlVersion) return;
       const known = data.cells.filter(c=>c.expected_count !== null);
-      output.textContent = routeLabel+route.name+" · "+data.period+" · "+known.length+"/"+data.cells.length+
-        " sampled H3 cells covered. Uncovered cells are unknown.";
+      const values = known.map(c=>c.expected_count);
+      const low = Math.min(...values).toFixed(1), high = Math.max(...values).toFixed(1);
+      output.textContent = routeLabel+route.name+" · "+data.period+" · "+(known.length ?
+        (low===high ? low : low+"–"+high)+" simulated crashes per area over six months. Estimates cover "+
+        known.length+" of "+data.cells.length+" areas. The model uses simulated data for whole areas. It cannot predict your trip." :
+        "No simulated estimates available for these areas.");
+      const technical = document.createElement("details");
+      technical.innerHTML = "<summary>Technical details</summary>";
       const detail = document.createElement("p");
-      detail.textContent = "Expected synthetic events per whole cell over six months. Test MAE: XGBoost "+
+      detail.textContent = "Expected synthetic events per H3 cell over six months. Test MAE: XGBoost "+
         data.model_mae.toFixed(2)+", historical mean "+data.baseline_mae.toFixed(2)+" (lower is better).";
-      output.append(detail);
+      technical.append(detail);
       const rows = document.createElement("ol");
       rows.tabIndex = 0;
       for (const [i,item] of data.cells.entries()) {
@@ -283,7 +311,8 @@
           (item.expected_count == null ? "Unknown" : item.expected_count.toFixed(2)+" simulated");
         rows.append(row);
       }
-      output.append(rows);
+      technical.append(rows);
+      output.append(technical);
     } catch {
       if (id === mlVersion) output.textContent = "Synthetic predictions unavailable.";
     }
@@ -328,6 +357,69 @@
     Ashutosh Ashutosh and Sai Chand, <a href="https://doi.org/10.17632/bc5sv6wnd9.7" target="_blank" rel="noopener">Media Reported Road Traffic Crash Data v7</a>,
     <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.`;
   panel.append(citation);
+  const reportMarkers = new Map();
+  let loadingReports;
+  function incidentText(item) {
+    const type = {
+      "Hit and Run":"Hit-and-run", "Hit From Side":"Side impact",
+      "Hit From Back":"Rear-end collision", "Head On Collision":"Head-on collision",
+      "With Parked Vehicle":"Collision with a parked vehicle",
+      "Fixed Object Collision":"Collision with a fixed object", "Run Off Road":"Vehicle left the road"
+    }[item.collision_type?.trim()];
+    const date = item.date && new Date(item.date+"T00:00:00Z").toLocaleDateString("en-GB",
+      {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+    return [date, item.severity === "fatal" && "Fatal crash", type || "Collision type unspecified"].filter(Boolean).join(" · ");
+  }
+  function loadReports() {
+    if (!loadingReports) loadingReports = fetch("/demo/reports").then(async response=>{
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!data.reports?.length) throw Error();
+      return data.reports;
+    }).catch(error=>{ loadingReports = null; throw error; });
+    return loadingReports;
+  }
+  async function showNearby(card,route) {
+    const box = document.createElement("section");
+    box.className = "nearby-reports";
+    box.textContent = "Checking news reports…";
+    card.querySelector(".risk-badge-wrapper").replaceWith(box);
+    card.querySelector(".data-coverage-item").remove();
+    try {
+      const records = await loadReports();
+      if (!card.isConnected) return;
+      const nearby = nearbyReports(route.vertices, records);
+      const heading = document.createElement("strong");
+      heading.textContent = (nearby.length ? nearby.length+" reported fatal crash"+(nearby.length===1?"":"es") :
+        "No matching crash reports")+" within 500 m · 2022–23";
+      const note = document.createElement("p");
+      note.textContent = "Straight-line distance to this route. Locations are approximate. News coverage is incomplete and cannot tell us how safe this route is.";
+      if (nearby.length && lines.length > 1) note.textContent += " You can compare the other route’s time and distance.";
+      box.replaceChildren(heading,note);
+      for (const {report,meters} of nearby) {
+        const button = document.createElement("button");
+        button.type = "button";
+        const title = document.createElement("strong");
+        const distance = meters < 10 ? "under 10 m" : "about "+Math.round(meters/10)*10+" m";
+        title.textContent = (report.location || "Location unspecified")+" · "+distance+" away";
+        const action = document.createElement("span");
+        action.textContent = "Show on map →";
+        button.append(title,document.createTextNode(incidentText(report)),action);
+        button.onclick = async event=>{
+          event.stopPropagation();
+          if (!card.classList.contains("selected")) card.querySelector(".route-summary").click();
+          if (!viewer.hasLayer(reports)) await reportToggle.onclick();
+          const marker = reportMarkers.get(report.id);
+          if (!marker || !viewer.hasLayer(reports)) return;
+          viewer.setView(marker.getLatLng(),16,{animate:false});
+          marker.bringToFront().openPopup();
+        };
+        box.append(button);
+      }
+    } catch {
+      box.textContent = "Crash reports unavailable. Reload to try again.";
+    }
+  }
   reportToggle.onclick = async () => {
     if (viewer.hasLayer(reports)) {
       viewer.removeLayer(reports);
@@ -339,22 +431,19 @@
     reportToggle.disabled = true;
     try {
       if (!reports.getLayers().length) {
-        const response = await fetch("/demo/reports");
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        for (const incident of data.reports) {
+        for (const incident of await loadReports()) {
           const popup = document.createElement("div");
-          popup.textContent = incident.location + " · " + incident.date +
-            " · Media-reported fatal crash. Approximate location. No risk estimate.";
+          popup.textContent = (incident.location || "Location unspecified")+" · "+incidentText(incident)+
+            ". Approximate location from a news report.";
           const attribution = document.createElement("a");
           attribution.href = "https://doi.org/10.17632/bc5sv6wnd9.7";
           attribution.target = "_blank";
           attribution.rel = "noopener";
           attribution.textContent = " Ashutosh & Chand · v7 · CC BY 4.0";
           popup.append(attribution);
-          L.circleMarker([incident.latitude,incident.longitude], {
+          reportMarkers.set(incident.id, L.circleMarker([incident.latitude,incident.longitude], {
             radius:6,color:"white",weight:1.5,fillColor:"#722e98",fillOpacity:.9
-          }).bindPopup(popup).addTo(reports);
+          }).bindPopup(popup).addTo(reports));
         }
       }
       reports.addTo(viewer);
@@ -381,6 +470,19 @@
   railExamples.className = "presets-container rail-presets";
   railExamples.hidden = true;
   const roadExamples = document.querySelector(".presets-container");
+  const previews = {
+    "Andheri → Borivali":"Jogeshwari · Rear-end collision, 2023",
+    "BKC → Powai":"Powai · Fatal crash, 2022"
+  };
+  for (const chip of roadExamples.querySelectorAll(".preset-chip")) {
+    const trip = chip.textContent.trim();
+    chip.dataset.trip = trip;
+    chip.title = "View routes for "+trip;
+    if (!previews[trip]) continue;
+    const hint = document.createElement("small");
+    hint.textContent = "Nearby report · "+previews[trip];
+    chip.append(hint);
+  }
   const tripHeading = document.querySelector(".presets-section-label");
   roadExamples.after(railExamples);
   for (const [from,to] of [[1,2],[0,1],[0,3],[2,3]]) {
@@ -400,6 +502,7 @@
     networkNote.hidden = train;
     document.querySelector(".location-actions-bar").hidden = train;
     roadExamples.hidden = train;
+    roadExamples.querySelectorAll("small").forEach(hint=>hint.hidden = mode !== "driving");
     railExamples.hidden = !train;
     tripHeading.textContent = train ? "Western Line examples · swap for return" : "Try a Mumbai trip";
     modeNotice.textContent = train
@@ -688,13 +791,13 @@
       const source = {saved:"Saved OSRM",online:"OSRM",cached:"Cached OSRM"}[data.source];
       routeLabel = modes[currentTravelMode] + " route ";
       draw(true);
-      byId("route-count-label").textContent = source + " · Risk unknown";
+      byId("route-count-label").textContent = (data.source==="saved" ? "Saved example" : "Estimated travel time") + " · Safety unknown";
       showCounts();
       UI.renderRouteCards(lines.map((r,i) => ({
         ...r, route_index:i, summary:routeLabel+r.name, distance_m:r.distance_m,
         travel_mode:currentTravelMode, data_status:"insufficient_data", eta_sec:r.eta_sec,
         is_recommended:false, polyline:encodePolyline(r.vertices.map(([lat,lng]) => ({lat,lng}))),
-        reason:`${r.samples} samples across ${r.cells} H3 cells. No crash lookup loaded. ${source} geometry © OpenStreetMap contributors, ODbL. No live traffic.`
+        reason:"Travel times exclude live traffic. News reports cannot establish route safety."
       })), i => { selected = i; draw(); showCounts(); });
       list.querySelectorAll(".route-card").forEach((card,i) => {
         const title = card.querySelector(".route-summary");
@@ -704,18 +807,20 @@
         action.setAttribute("aria-pressed",String(i===0));
         title.replaceWith(action);
         const why = card.querySelector(".btn-why-toggle");
-        why.querySelector("span").textContent = "About this route";
+        why.querySelector("span").textContent = "Technical details";
+        byId("why-"+i).textContent = lines[i].samples+" sample points across "+lines[i].cells+
+          " H3 cells. "+source+" · © OpenStreetMap contributors, ODbL. No live traffic or validated risk estimate.";
         why.title = "Show route source and coverage";
         why.setAttribute("aria-expanded","false");
         why.setAttribute("aria-controls","why-"+i);
         why.addEventListener("click",()=>why.setAttribute("aria-expanded",String(why.classList.contains("open"))));
-        card.querySelector(".risk-score-display").textContent = "No crash coverage";
+        showNearby(card,lines[i]);
         card.addEventListener("click", () => {
           list.querySelectorAll(".route-summary").forEach(b=>b.setAttribute("aria-pressed",String(b===action)));
         });
       });
       document.querySelectorAll(".preset-chip").forEach(chip => {
-        chip.setAttribute("aria-pressed",String(chip.textContent.trim().split(" → ").every((n,i)=>names[i].startsWith(n))));
+        chip.setAttribute("aria-pressed",String((chip.dataset.trip || chip.textContent.trim()).split(" → ").every((n,i)=>names[i].startsWith(n))));
       });
       if (request > 1 && !fields.includes(document.activeElement) && !tabs.includes(document.activeElement)) {
         list.parentElement.scrollIntoView({block:"start"});
